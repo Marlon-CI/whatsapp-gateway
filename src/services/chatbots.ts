@@ -1,7 +1,7 @@
 import type { AppContext } from '../context.js';
 import { incrementUsage } from '../db.js';
 import { createAiAgent } from './ai-agent.js';
-import { flowSchema, inputFromMessage, newState, step, type AiTurn, type BotAction, type BotFlow, type BotInput, type BotState, type EngineDeps } from './bot-engine.js';
+import { flowSchema, inputFromMessage, newState, step, type AiTurn, type BotAction, type BotFlow, type BotInput, type BotState, type BotLanguage, type EngineDeps } from './bot-engine.js';
 import { previewOf } from './conversations.js';
 import { apiCaller } from './bot-api.js';
 
@@ -25,10 +25,12 @@ interface SessionRow {
   ai_turns: number;
   flow: BotFlow;
   enabled: boolean;
+  language: BotLanguage;
 }
 
 interface BotRow {
   id: string;
+  language: BotLanguage;
   flow: BotFlow;
   trigger: 'new_conversation' | 'keyword';
   keywords: string[];
@@ -93,7 +95,7 @@ export async function runChatbots(ctx: AppContext, ev: Inbound): Promise<boolean
 
   let session: SessionRow | undefined = (
     await db.query<SessionRow>(
-      `SELECT s.id, s.chatbot_id, s.node_id, s.vars, s.retries, s.ai_turns, b.flow, b.enabled
+      `SELECT s.id, s.chatbot_id, s.node_id, s.vars, s.retries, s.ai_turns, b.flow, b.enabled, b.language
          FROM bot_sessions s JOIN chatbots b ON b.id = s.chatbot_id
         WHERE s.conversation_id = $1 AND s.status = 'active'`,
       [ev.conversationId],
@@ -105,6 +107,7 @@ export async function runChatbots(ctx: AppContext, ev: Inbound): Promise<boolean
   }
 
   let flow: BotFlow;
+  let language: BotLanguage;
   let state: BotState;
   let chatbotId: string;
   let sessionId: string | null = null;
@@ -112,6 +115,7 @@ export async function runChatbots(ctx: AppContext, ev: Inbound): Promise<boolean
 
   if (session) {
     flow = session.flow;
+    language = session.language;
     chatbotId = session.chatbot_id;
     sessionId = session.id;
     state = { node: session.node_id, vars: session.vars, status: 'active', retries: session.retries, ai_turns: session.ai_turns };
@@ -119,7 +123,7 @@ export async function runChatbots(ctx: AppContext, ev: Inbound): Promise<boolean
     if (conv.assignee_id) return false;
     const bots = (
       await db.query<BotRow>(
-        `SELECT id, flow, trigger, keywords FROM chatbots
+        `SELECT id, flow, trigger, keywords, language FROM chatbots
           WHERE tenant_id = $1 AND enabled AND (phone_number_id IS NULL OR phone_number_id = $2)
           ORDER BY (trigger = 'keyword') DESC, created_at`,
         [ev.tenantId, ev.phoneNumberId],
@@ -131,6 +135,7 @@ export async function runChatbots(ctx: AppContext, ev: Inbound): Promise<boolean
     const bot = bots.find((b) => (b.trigger === 'keyword' ? keywordMatch(b, input) : !recent));
     if (!bot || !bot.flow.start) return false;
     flow = bot.flow;
+    language = bot.language;
     chatbotId = bot.id;
     state = newState();
     stepInput = { kind: 'start', text: input.kind === 'text' ? input.text : input.kind === 'choice' ? input.title : undefined };
@@ -143,6 +148,7 @@ export async function runChatbots(ctx: AppContext, ev: Inbound): Promise<boolean
     timezone: conv.timezone ?? undefined,
     contactName: ev.contactName,
     flowToken: `cs:${ev.conversationId}`,
+    language,
     callApi: ctx.callApi ?? apiCaller({ secret: await webhookSecret(ctx, ev.tenantId), conversationId: ev.conversationId, waId: ev.waId }),
   });
 

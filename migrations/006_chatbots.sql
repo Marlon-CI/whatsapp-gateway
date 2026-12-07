@@ -12,6 +12,8 @@ CREATE TABLE IF NOT EXISTS chatbots (
   -- keyword: starts only when the message is one of the keywords.
   trigger          text NOT NULL DEFAULT 'new_conversation' CHECK (trigger IN ('new_conversation', 'keyword')),
   keywords         text[] NOT NULL DEFAULT '{}',
+  -- Language of the bot's own fixed texts ("please choose one of the options").
+  language         text NOT NULL DEFAULT 'nl' CHECK (language IN ('nl', 'en', 'pap', 'es')),
   -- The graph: {"start": "<node id>", "nodes": [{id, type, x, y, data, next}]}.
   flow             jsonb NOT NULL DEFAULT '{"start": null, "nodes": []}',
   created_by       uuid REFERENCES users(id) ON DELETE SET NULL,

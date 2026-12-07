@@ -18,16 +18,16 @@ export function starterFlow(company: string): BotFlow {
       {
         id: 'welcome', type: 'buttons', x: 40, y: 60,
         data: {
-          text: `Welcome to ${company}! How can we help you?`,
+          text: `Welkom bij ${company}! Waarmee kunnen we u helpen?`,
           options: [
-            { id: 'info', title: 'Information', next: 'info' },
-            { id: 'agent', title: 'Talk to someone', next: 'handover' },
+            { id: 'info', title: 'Informatie', next: 'info' },
+            { id: 'agent', title: 'Medewerker', next: 'handover' },
           ],
         },
       },
-      { id: 'info', type: 'message', x: 380, y: 20, data: { text: 'Our offices are open Monday to Friday, 08:00 to 16:30.' }, next: 'end' },
-      { id: 'handover', type: 'handover', x: 380, y: 200, data: { text: 'One moment please, a colleague will answer you shortly.' } },
-      { id: 'end', type: 'end', x: 700, y: 20, data: { text: 'Thank you for your message!' } },
+      { id: 'info', type: 'message', x: 380, y: 20, data: { text: 'Wij zijn open van maandag tot en met vrijdag, van 08:00 tot 16:30.' }, next: 'end' },
+      { id: 'handover', type: 'handover', x: 380, y: 200, data: { text: 'Een ogenblik alstublieft, een collega helpt u zo.' } },
+      { id: 'end', type: 'end', x: 700, y: 20, data: { text: 'Bedankt voor uw bericht!' } },
     ],
   };
 }
@@ -38,6 +38,7 @@ const updateSchema = z.object({
   office_id: uuid.nullable().optional(),
   enabled: z.boolean().optional(),
   trigger: z.enum(['new_conversation', 'keyword']).optional(),
+  language: z.enum(['nl', 'en', 'pap', 'es']).optional(),
   keywords: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
   flow: flowSchema.optional(),
 });
@@ -65,7 +66,7 @@ export async function chatbotRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get('/v1/chatbots', { preHandler: requireTenant(db, 'chatbots:read') }, async (req) => {
     const { rows } = await db.query(
-      `SELECT b.id, b.name, b.phone_number_id, b.office_id, o.name AS office_name, b.enabled, b.trigger, b.keywords, b.updated_at,
+      `SELECT b.id, b.name, b.phone_number_id, b.office_id, o.name AS office_name, b.enabled, b.trigger, b.keywords, b.language, b.updated_at,
               jsonb_array_length(b.flow->'nodes') AS steps,
               (SELECT count(*)::int FROM bot_sessions s WHERE s.chatbot_id = b.id AND s.started_at > now() - interval '30 days') AS chats_30d,
               (SELECT count(*)::int FROM bot_sessions s WHERE s.chatbot_id = b.id AND s.started_at > now() - interval '30 days' AND s.status = 'done') AS solved_30d,
@@ -121,13 +122,13 @@ export async function chatbotRoutes(app: FastifyInstance, ctx: AppContext) {
       if (d.rows[0]!.n !== new Set(deptIds).size) return reply.code(400).send({ error: 'unknown_department' });
     }
     const { rows } = await db.query(
-      `UPDATE chatbots SET name = $2, phone_number_id = $3, office_id = $4, enabled = $5, trigger = $6, keywords = $7, flow = $8, updated_at = now()
+      `UPDATE chatbots SET name = $2, phone_number_id = $3, office_id = $4, enabled = $5, trigger = $6, keywords = $7, flow = $8, language = $9, updated_at = now()
         WHERE id = $1 RETURNING *`,
       [
         bot.id, b.name ?? bot.name,
         b.phone_number_id !== undefined ? b.phone_number_id : bot.phone_number_id,
         req.user?.office_id ?? (b.office_id !== undefined ? b.office_id : bot.office_id),
-        enabled, trigger, keywords, flow,
+        enabled, trigger, keywords, flow, b.language ?? bot.language,
       ],
     );
     if (!enabled) await db.query("UPDATE bot_sessions SET status = 'stopped', updated_at = now() WHERE chatbot_id = $1 AND status = 'active'", [bot.id]);
@@ -153,6 +154,7 @@ export async function chatbotRoutes(app: FastifyInstance, ctx: AppContext) {
         flow: flowSchema.optional(),
         state: z.object({ node: z.string().nullable(), vars: z.record(z.string(), z.unknown()), status: z.enum(['active', 'handover', 'done']), retries: z.number().int(), ai_turns: z.number().int() }).optional(),
         input: inputSchema,
+        language: z.enum(['nl', 'en', 'pap', 'es']).optional(),
         history: z.array(z.object({ role: z.enum(['customer', 'business']), text: z.string().max(4096) })).max(40).optional(),
       })
       .safeParse(req.body);
@@ -163,6 +165,7 @@ export async function chatbotRoutes(app: FastifyInstance, ctx: AppContext) {
       history: async () => history ?? [],
       contactName: req.user?.name ?? 'Test',
       flowToken: 'test',
+      language: parsed.data.language ?? bot.language,
     });
     return result;
   });

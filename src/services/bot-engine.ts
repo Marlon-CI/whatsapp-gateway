@@ -138,6 +138,7 @@ export interface EngineDeps {
   timezone?: string;
   contactName?: string | null;
   flowToken?: string;
+  language?: BotLanguage;
 }
 
 const MAX_STEPS = 40;
@@ -239,13 +240,30 @@ const VALIDATORS: Record<string, (s: string) => boolean> = {
   date: (s) => /^\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}$|^\d{4}-\d{2}-\d{2}$/.test(s.trim()),
   phone: (s) => /^\+?[\d\s-]{7,16}$/.test(s.trim()),
 };
-const RETRY_TEXT: Record<string, string> = {
-  text: 'Please type your answer.',
-  number: 'Please answer with a number.',
-  email: 'That does not look like an email address. Please try again.',
-  date: 'Please give a date like 25-12-2026.',
-  phone: 'Please give a phone number.',
-};
+/** The bot's own fixed texts, in the bot's language. */
+export const BOT_TEXT = {
+  en: {
+    text: 'Please type your answer.', number: 'Please answer with a number.', email: 'That does not look like an email address. Please try again.',
+    date: 'Please give a date like 25-12-2026.', phone: 'Please give a phone number.', choose: 'Please choose one of the options.',
+    form: 'Please use the form button above.', ask: 'Please type your question.', colleague: 'I will pass you to a colleague.',
+  },
+  nl: {
+    text: 'Typ alstublieft uw antwoord.', number: 'Antwoord alstublieft met een getal.', email: 'Dat lijkt geen e-mailadres. Probeer het opnieuw.',
+    date: 'Geef alstublieft een datum, bijvoorbeeld 25-12-2026.', phone: 'Geef alstublieft een telefoonnummer.', choose: 'Kies alstublieft een van de opties.',
+    form: 'Gebruik alstublieft de formulierknop hierboven.', ask: 'Typ alstublieft uw vraag.', colleague: 'Ik geef u door aan een collega.',
+  },
+  pap: {
+    text: 'Por fabor skirbi bo kontesta.', number: 'Por fabor kontestá ku un number.', email: 'Esei no ta parse un adrès di email. Purba atrobe.',
+    date: 'Por fabor duna un fecha, por ehèmpel 25-12-2026.', phone: 'Por fabor duna un number di telefon.', choose: 'Por fabor skohe un di e opshonnan.',
+    form: 'Por fabor usa e boton di formulario ariba.', ask: 'Por fabor skirbi bo pregunta.', colleague: 'Mi ta pasa bo pa un koléga.',
+  },
+  es: {
+    text: 'Por favor escriba su respuesta.', number: 'Por favor responda con un número.', email: 'Eso no parece un correo electrónico. Inténtelo de nuevo.',
+    date: 'Por favor indique una fecha, por ejemplo 25-12-2026.', phone: 'Por favor indique un número de teléfono.', choose: 'Por favor elija una de las opciones.',
+    form: 'Por favor use el botón del formulario de arriba.', ask: 'Por favor escriba su pregunta.', colleague: 'Le paso con un colega.',
+  },
+} as const;
+export type BotLanguage = keyof typeof BOT_TEXT;
 
 function inOfficeHours(value: string, now: Date, timezone: string): boolean {
   // value: "08:00-16:30" and optional days "mon-fri".
@@ -300,6 +318,7 @@ function matchOption(n: Extract<BotNode, { type: 'buttons' | 'list' }>, input: B
  */
 export async function step(flow: BotFlow, state: BotState, input: BotInput, deps: EngineDeps = {}): Promise<{ state: BotState; actions: BotAction[] }> {
   const s: BotState = { ...state, vars: { ...state.vars } };
+  const say = BOT_TEXT[deps.language ?? 'en'];
   const actions: BotAction[] = [];
   const byId = new Map(flow.nodes.map((n) => [n.id, n]));
   const handover = (department: string | null | undefined, reason: string, textOut?: string) => {
@@ -362,7 +381,7 @@ export async function step(flow: BotFlow, state: BotState, input: BotInput, deps
       }
       case 'ai': {
         if (!inputText) {
-          actions.push(textMsg('Please type your question.'));
+          actions.push(textMsg(say.ask));
           return { state: s, actions };
         }
         await runAi(waiting);
@@ -374,10 +393,10 @@ export async function step(flow: BotFlow, state: BotState, input: BotInput, deps
     if (!ok) {
       s.retries += 1;
       if (s.retries > MAX_RETRIES) {
-        handover(null, 'The customer did not give a valid answer', 'I will pass you to a colleague.');
+        handover(null, 'The customer did not give a valid answer', say.colleague);
         return { state: s, actions };
       }
-      const why = waiting.type === 'question' ? RETRY_TEXT[waiting.data.validate]! : waiting.type === 'flow' ? 'Please use the form button above.' : 'Please choose one of the options.';
+      const why = waiting.type === 'question' ? say[waiting.data.validate] : waiting.type === 'flow' ? say.form : say.choose;
       actions.push(textMsg(why));
       const again = prompt(waiting, s.vars, deps);
       if (again) actions.push(again);

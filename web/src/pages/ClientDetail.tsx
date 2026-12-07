@@ -5,7 +5,7 @@ import { Card, Empty, ErrorNote, Field, Loading, OneTimeSecret, PageHeader, Stat
 import { t as tr } from '../i18n';
 
 interface Detail {
-  tenant: { id: string; name: string; status: string; monthly_fee_cents: number; per_message_fee_cents: string; currency: string; created_at: string };
+  tenant: { id: string; name: string; status: string; monthly_fee_cents: number; per_message_fee_cents: string; currency: string; created_at: string; ai_agent?: boolean };
   phone_numbers: { phone_number_id: string; display_phone: string | null; verified_name: string | null; is_default: boolean; created_at: string }[];
   users: { id: string; email: string; name: string; role: string; disabled_at: string | null; last_login_at: string | null }[];
   api_keys: { id: string; name: string; prefix: string; last_used_at: string | null; revoked_at: string | null; created_at: string }[];
@@ -95,16 +95,16 @@ function Onboarding({ id, numbers }: { id: string; numbers: Detail['phone_number
 }
 
 function Settings({ tenant, onSaved }: { tenant: Detail['tenant']; onSaved: () => void }) {
-  const [f, setF] = useState({ name: '', monthly: '', perMessage: '', status: 'active' });
+  const [f, setF] = useState({ name: '', monthly: '', perMessage: '', status: 'active', ai: false });
   const [saved, setSaved] = useState(false);
   useEffect(() => {
-    setF({ name: tenant.name, monthly: (tenant.monthly_fee_cents / 100).toFixed(2), perMessage: String(Number(tenant.per_message_fee_cents) / 100), status: tenant.status });
+    setF({ name: tenant.name, monthly: (tenant.monthly_fee_cents / 100).toFixed(2), perMessage: String(Number(tenant.per_message_fee_cents) / 100), status: tenant.status, ai: !!tenant.ai_agent });
   }, [tenant]);
   const { busy, error, submit } = useSubmit(async () => {
     if (f.status === 'suspended' && tenant.status !== 'suspended' && !window.confirm('Suspend this client? Their API keys and logins stop working.')) return;
     await api(`/admin/tenants/${tenant.id}`, {
       method: 'PATCH',
-      body: { name: f.name, status: f.status, monthly_fee_cents: Math.round(Number(f.monthly) * 100), per_message_fee_cents: Number(f.perMessage) * 100 },
+      body: { name: f.name, status: f.status, ai_agent: f.ai, monthly_fee_cents: Math.round(Number(f.monthly) * 100), per_message_fee_cents: Number(f.perMessage) * 100 },
     });
     setSaved(true);
     onSaved();
@@ -123,6 +123,10 @@ function Settings({ tenant, onSaved }: { tenant: Detail['tenant']; onSaved: () =
             <option value="suspended">Suspended</option>
           </select>
         </Field>
+        <label className="check">
+          <input type="checkbox" checked={f.ai} onChange={(e) => { setF({ ...f, ai: e.target.checked }); setSaved(false); }} />
+          <span><strong>AI agent add-on</strong><span className="muted small"> Chatbot AI steps answer with Claude. Billed per AI answer (counted as ai_answers).</span></span>
+        </label>
         <ErrorNote error={error} />
         {saved && <p className="note note-ok" role="status">Saved.</p>}
         <button className="btn btn-primary" disabled={busy}>Save</button>
