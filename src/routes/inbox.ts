@@ -6,6 +6,7 @@ import { audit } from '../db.js';
 import { previewOf, windowOpen } from '../services/conversations.js';
 import { resolveSender } from '../services/tenants.js';
 import { templateDisabled } from './templates.js';
+import { stopBots } from '../services/chatbots.js';
 
 const uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
 const actor = (req: FastifyRequest) => (req.user ? `user:${req.user.id}` : 'api_key');
@@ -163,6 +164,8 @@ export async function inboxRoutes(app: FastifyInstance, ctx: AppContext) {
         WHERE id = $1`,
       [c.id, previewOf(type, payload), req.user?.id ?? null],
     );
+    // A colleague answering takes over from a running chatbot.
+    await stopBots(ctx, c.id);
     await ctx.queues.send.add('send', { messageId: rows[0]!.id }, { jobId: rows[0]!.id });
     return reply.code(202).send({ id: rows[0]!.id, status: 'queued', created_at: rows[0]!.created_at });
   });

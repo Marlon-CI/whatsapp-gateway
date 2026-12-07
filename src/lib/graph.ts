@@ -84,6 +84,11 @@ export class GraphClient {
     });
   }
 
+  /** The WhatsApp Flows (forms) the business built in WhatsApp Manager. */
+  listFlows(wabaId: string, token: string) {
+    return this.request<{ data: { id: string; name: string; status: string; categories?: string[] }[] }>('GET', `${wabaId}/flows`, token);
+  }
+
   createTemplate(wabaId: string, token: string, template: Record<string, unknown>) {
     return this.request<{ id: string; status: string; category: string }>('POST', `${wabaId}/message_templates`, token, template);
   }

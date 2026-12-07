@@ -22,6 +22,8 @@ const schema = z.object({
   SMS_FALLBACK_URL: z.string().default(''),
   SMS_FALLBACK_TOKEN: z.string().default(''),
   SMS_FALLBACK_SENDER: z.string().default('ChatShout'),
+  // AI agent add-on (Claude). Empty: AI steps hand the conversation to a colleague.
+  ANTHROPIC_API_KEY: z.string().default(''),
   META_GRAPH_BASE_URL: z.string().url().default('https://graph.facebook.com'),
 });
 
