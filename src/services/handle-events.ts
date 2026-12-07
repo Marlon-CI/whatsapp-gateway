@@ -67,6 +67,7 @@ export async function handleEvent(ctx: AppContext, ev: GatewayEvent, log: { warn
         [conversationId, consent === 'opted_out' ? 'Customer opted out of broadcasts (STOP).' : 'Customer opted in to broadcasts again (START).'],
       );
     }
+    if (!consent) await queues.bots?.add('run', { messageId: ins.rows[0]!.id }, { jobId: ins.rows[0]!.id });
     await forwardToTenant(db, queues, tenantId, 'message.received', {
       id: ins.rows[0]!.id,
       conversation_id: conversationId,

@@ -283,10 +283,10 @@ function Thread({ id, me, members, depts, replies, onChanged }: { id: string; me
             <div key={m.id} className={'bubble-row ' + m.direction}>
               <div className={'bubble ' + m.direction + (m.status === 'failed' ? ' failed' : '')}>
                 {m.type === 'template' && <span className="tag-tpl">{t('Template')}</span>}
-                <div className="bubble-text">{m.type === 'text' ? m.payload.text?.body : m.preview}</div>
+                <MessageBody m={m} />
                 <div className="bubble-meta">
                   {m.direction === 'outbound' && (
-                    <span>{m.source === 'app' ? t('WhatsApp Business app') : m.source === 'api' ? 'API' : m.sent_by_name ?? ''}</span>
+                    <span>{m.source === 'app' ? t('WhatsApp Business app') : m.source === 'api' ? 'API' : m.source === 'bot' ? t('Chatbot') : m.sent_by_name ?? ''}</span>
                   )}
                   <span>{time(m.created_at)}</span>
                   {m.direction === 'outbound' && <span className={'tick ' + m.status} title={m.status}>{TICKS[m.status] ?? ''}</span>}
@@ -400,5 +400,35 @@ function Thread({ id, me, members, depts, replies, onChanged }: { id: string; me
         )}
       </aside>
     </>
+  );
+}
+
+/** Text, chatbot buttons and lists, and filled-in WhatsApp Flows forms. */
+function MessageBody({ m }: { m: { type: string; payload: any; preview?: string } }) {
+  const i = m.type === 'interactive' ? m.payload.interactive : null;
+  if (m.type === 'text' || !i) return <div className="bubble-text">{m.type === 'text' ? m.payload.text?.body : m.preview}</div>;
+  if (i.type === 'nfm_reply') {
+    let data: Record<string, unknown> = {};
+    try {
+      data = JSON.parse(i.nfm_reply?.response_json ?? '{}');
+    } catch {}
+    delete data.flow_token;
+    return (
+      <div className="bubble-text">
+        <strong>{t('Form sent')}</strong>
+        <dl className="wa-form">{Object.entries(data).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{typeof v === 'object' ? JSON.stringify(v) : String(v)}</dd></div>)}</dl>
+      </div>
+    );
+  }
+  if (i.type === 'button_reply' || i.type === 'list_reply') return <div className="bubble-text">{(i.button_reply ?? i.list_reply)?.title}</div>;
+  const choices: string[] =
+    i.type === 'button' ? (i.action?.buttons ?? []).map((b: any) => b.reply?.title) :
+    i.type === 'list' ? (i.action?.sections ?? []).flatMap((s: any) => (s.rows ?? []).map((r: any) => r.title)) :
+    i.type === 'flow' ? [`📝 ${i.action?.parameters?.flow_cta ?? t('Form')}`] : [];
+  return (
+    <div className="bubble-text">
+      {i.body?.text}
+      {choices.length > 0 && <div className="wa-choices">{choices.map((c) => <span key={c}>{c}</span>)}</div>}
+    </div>
   );
 }

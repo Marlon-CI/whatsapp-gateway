@@ -4,8 +4,12 @@ import { Redis } from 'ioredis';
 export const SEND_QUEUE = 'outbound-messages';
 export const DELIVERY_QUEUE = 'webhook-deliveries';
 export const BROADCAST_QUEUE = 'broadcast-ticks';
+export const BOT_QUEUE = 'chatbot-runs';
 
 export interface SendJob {
+  messageId: string;
+}
+export interface BotJob {
   messageId: string;
 }
 export interface DeliveryJob {
@@ -26,6 +30,11 @@ export function createQueues(connection: Redis) {
       connection,
       // About 2 days of retries for a client webhook that is down.
       defaultJobOptions: { attempts: 12, backoff: { type: 'exponential', delay: 10_000 }, removeOnComplete: 1000, removeOnFail: 5000 },
+    }),
+    // Chatbots answer outside the webhook request, so a slow AI answer never holds up Meta.
+    bots: new Queue<BotJob>(BOT_QUEUE, {
+      connection,
+      defaultJobOptions: { attempts: 2, backoff: { type: 'fixed', delay: 3000 }, removeOnComplete: 1000, removeOnFail: 5000 },
     }),
   };
 }

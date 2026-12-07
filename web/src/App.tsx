@@ -7,6 +7,7 @@ import { Overview } from './pages/Overview';
 import { Inbox } from './pages/Inbox';
 import { SavedReplies } from './pages/SavedReplies';
 import { Broadcasts } from './pages/Broadcasts';
+import { Chatbots } from './pages/Chatbots';
 import { Messages } from './pages/Messages';
 import { Templates } from './pages/Templates';
 import { Developers } from './pages/Developers';
@@ -139,6 +140,7 @@ function Shell({ me: realMe, onLogout, locale, onLocale }: { me: Me; onLogout: (
         { path: 'overview', label: t('Overview') },
         ...(can(me, 'inbox.reply') ? [{ path: 'inbox', label: t('Inbox') }] : []),
         ...(can(me, 'broadcasts.send') || can(me, 'broadcasts.approve') ? [{ path: 'broadcasts', label: t('Broadcasts') }] : []),
+        ...(can(me, 'chatbots.manage') ? [{ path: 'chatbots', label: t('Chatbots') }] : []),
         { path: 'messages', label: t('Messages') },
         { path: 'templates', label: t('Templates') },
         ...(can(me, 'templates.manage') ? [{ path: 'replies', label: t('Saved replies') }] : []),
@@ -160,6 +162,7 @@ function Shell({ me: realMe, onLogout, locale, onLocale }: { me: Me; onLogout: (
       inbox: <Inbox me={me} />,
       replies: <SavedReplies />,
       broadcasts: <Broadcasts key={route[1] ?? 'list'} me={me} id={route[1]} />,
+      chatbots: <Chatbots key={route[1] ?? 'list'} me={me} id={route[1]} />,
       messages: <Messages />,
       templates: <Templates canEdit={can(me, 'templates.manage')} />,
       setup: <Setup me={me} />,
@@ -213,7 +216,7 @@ function Shell({ me: realMe, onLogout, locale, onLocale }: { me: Me; onLogout: (
           </div>
         </div>
       </aside>
-      <main className={current === 'inbox' && allowed ? 'main main-full' : 'main'}>{page}</main>
+      <main className={current === 'inbox' && allowed ? 'main main-full' : current === 'chatbots' && route[1] && allowed ? 'main main-wide' : 'main'}>{page}</main>
     </div>
   );
 }

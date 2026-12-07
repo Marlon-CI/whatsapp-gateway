@@ -91,7 +91,6 @@ Forwarded events: `message.received`, `message.status`, `message.failed`, `accou
 - Invoices export and password reset by email
 - Shared support inbox with agents and assignment
 - Broadcast campaigns with opt-in records and opt-out handling
-- Chatbot and flow builder for the client's own business (general-purpose AI assistants are not allowed by Meta)
 - Per-number send rate limits based on each number's Meta throughput, invoices export, data-retention settings
 
 ## Shared inbox
@@ -109,3 +108,15 @@ Upload an Excel (.xlsx) or CSV list in the dashboard, pick an approved template 
 A company user's broadcast waits for someone with "Approve broadcasts"; an approver's own broadcast is approved when submitted. The worker sends approved broadcasts in batches every 30 seconds, never during the office's quiet hours (default 21:00-08:00 local time), and can send an automatic follow-up template to people who did not read or did not reply after N hours. Optional SMS fallback sends a text through SMSShout to numbers WhatsApp could not reach: set `SMS_FALLBACK_URL`, `SMS_FALLBACK_TOKEN` and `SMS_FALLBACK_SENDER` (the request is `POST {to, text, sender}` as JSON with a bearer token; adjust `smsShoutSender` in `src/services/broadcasts.ts` to SMSShout's API).
 
 API: `POST /v1/broadcasts` (rows as JSON), `GET /v1/broadcasts[/:id]`, `POST /v1/broadcasts/:id/submit|approve|reject|pause|resume|cancel`, `GET /v1/broadcasts/:id/report.csv`. Event `broadcast.finished` goes to the client's webhook.
+
+## Chatbots
+
+Company admins (or users with "Manage chatbots") build bots in a drag-and-drop builder: message, buttons (3), list (10), question with a check (number, email, date, phone), WhatsApp Flows form, condition, office hours (office time zone), connect to your system, AI agent, label contact, hand over, end. Texts can use `{{name}}` and saved answers such as `{{policy_no}}` or `{{claim.status}}`. The test chat runs unsaved changes without sending anything to WhatsApp.
+
+A bot starts on a customer's message when nobody has the chat and no bot ran on it in the last 24 hours, or only on keywords (MENU). It runs in the worker (`chatbot-runs` queue), so a slow answer never holds up Meta's webhook. Replies go out in order through the normal send queue, marked "Chatbot" in the inbox. A hand-over puts the chat in the chosen department with a note of the customer's answers; a colleague's reply or taking the chat stops the bot.
+
+"Connect to your system" posts `{conversation_id, customer, answers}` as JSON to the client's https address (signed with `X-Gateway-Signature` like webhooks when a webhook secret is set) and saves the JSON reply. Private and internal addresses are refused, redirects are not followed, the call waits 8 seconds and reads 64 KB at most.
+
+The AI agent is an add-on the Lucelence admin switches on per company (client page). It uses Claude (`claude-opus-5-5`, low effort, with Anthropic's server-side refusal fallback) and answers only from the step's instructions and knowledge, in the customer's language. It hands over for account questions, when the customer asks for a person, after the set number of answers, or when it cannot answer. Each answer is counted as `ai_answers` in usage for billing. Meta does not allow general-purpose AI chat on WhatsApp, so keep the knowledge on the company's own business. Set `ANTHROPIC_API_KEY` in `.env`.
+
+API: `GET/POST /v1/chatbots`, `GET/PUT/DELETE /v1/chatbots/:id`, `POST /v1/chatbots/:id/simulate`, `GET /v1/whatsapp-flows`.

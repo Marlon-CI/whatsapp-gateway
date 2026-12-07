@@ -59,15 +59,17 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext) {
         status: z.enum(['active', 'suspended']).optional(),
         monthly_fee_cents: z.number().int().min(0).optional(),
         per_message_fee_cents: z.number().min(0).optional(),
+        ai_agent: z.boolean().optional(),
       })
       .safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'invalid_request', issues: parsed.error.issues });
     const b = parsed.data;
     const { rows } = await ctx.db.query(
       `UPDATE tenants SET name = COALESCE($2, name), status = COALESCE($3, status),
-              monthly_fee_cents = COALESCE($4, monthly_fee_cents), per_message_fee_cents = COALESCE($5, per_message_fee_cents)
+              monthly_fee_cents = COALESCE($4, monthly_fee_cents), per_message_fee_cents = COALESCE($5, per_message_fee_cents),
+              ai_agent = COALESCE($6, ai_agent)
         WHERE id = $1 RETURNING *`,
-      [req.params.id, b.name ?? null, b.status ?? null, b.monthly_fee_cents ?? null, b.per_message_fee_cents ?? null],
+      [req.params.id, b.name ?? null, b.status ?? null, b.monthly_fee_cents ?? null, b.per_message_fee_cents ?? null, b.ai_agent ?? null],
     );
     if (!rows[0]) return reply.code(404).send({ error: 'not_found' });
     await audit(ctx.db, 'admin', 'tenant.updated', req.params.id, b);
