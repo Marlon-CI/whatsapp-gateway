@@ -18,6 +18,10 @@ const schema = z.object({
   // Configuration id of the Embedded Signup flow, created in the Meta app dashboard.
   META_ES_CONFIG_ID: z.string().default(''),
   META_GRAPH_VERSION: z.string().default('v25.0'),
+  // SMS fallback for broadcasts, through SMSShout. Empty: no fallback.
+  SMS_FALLBACK_URL: z.string().default(''),
+  SMS_FALLBACK_TOKEN: z.string().default(''),
+  SMS_FALLBACK_SENDER: z.string().default('ChatShout'),
   META_GRAPH_BASE_URL: z.string().url().default('https://graph.facebook.com'),
 });
 

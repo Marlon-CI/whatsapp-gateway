@@ -4,6 +4,7 @@ import { incrementUsage } from '../db.js';
 import { GraphError } from '../lib/graph.js';
 import { forwardToTenant } from '../services/forward.js';
 import { resolveSender } from '../services/tenants.js';
+import { syncRecipient } from '../services/broadcasts.js';
 import type { SendJob } from '../queues.js';
 
 /** Sends one queued message to Meta. Retries throttling and server errors; fails fast on the rest. */
@@ -22,6 +23,7 @@ export async function processSend(ctx: AppContext, job: Job<SendJob>): Promise<v
     const res = await ctx.graph.sendMessage(sender.phoneNumberId, sender.token, msg.payload);
     await ctx.db.query("UPDATE messages SET wa_message_id = $2, status = 'accepted', updated_at = now() WHERE id = $1", [msg.id, res.messages[0]?.id]);
     await incrementUsage(ctx.db, msg.tenant_id, 'sent');
+    await syncRecipient(ctx.db, msg.id, 'accepted');
   } catch (err) {
     const finalAttempt = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
     if (err instanceof GraphError && (!err.retryable || finalAttempt)) {
@@ -35,5 +37,6 @@ export async function processSend(ctx: AppContext, job: Job<SendJob>): Promise<v
 async function fail(ctx: AppContext, msg: { id: string; tenant_id: string; client_reference: string | null }, error: Record<string, unknown>) {
   await ctx.db.query("UPDATE messages SET status = 'failed', error = $2, updated_at = now() WHERE id = $1", [msg.id, error]);
   await incrementUsage(ctx.db, msg.tenant_id, 'failed');
+  await syncRecipient(ctx.db, msg.id, 'failed');
   await forwardToTenant(ctx.db, ctx.queues, msg.tenant_id, 'message.failed', { id: msg.id, client_reference: msg.client_reference, error });
 }

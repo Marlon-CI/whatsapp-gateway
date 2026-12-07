@@ -29,6 +29,7 @@
     "fastify": "^5.6.0",
     "ioredis": "^5.8.0",
     "pg": "^8.23.1",
+    "read-excel-file": "^9.3.25",
     "zod": "^4.1.0"
   },
   "devDependencies": {

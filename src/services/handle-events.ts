@@ -4,6 +4,7 @@ import type { GatewayEvent } from './meta-events.js';
 import { forwardToTenant } from './forward.js';
 import { tenantForPhoneNumber, tenantForWaba } from './tenants.js';
 import { previewOf, touchConversation } from './conversations.js';
+import { handleConsentKeyword, noteReply, syncRecipient } from './broadcasts.js';
 
 const STATUS_RANK: Record<string, number> = { queued: 0, accepted: 1, sent: 2, delivered: 3, read: 4, failed: 5 };
 
@@ -57,6 +58,15 @@ export async function handleEvent(ctx: AppContext, ev: GatewayEvent, log: { warn
     );
     if (!ins.rowCount) return; // Meta retried a webhook we already handled.
     await incrementUsage(db, tenantId, 'inbound');
+    await noteReply(db, tenantId, ev.from);
+    const text = ev.messageType === 'text' ? String((ev.message as any).text?.body ?? '') : ev.messageType === 'button' ? String((ev.message as any).button?.text ?? '') : '';
+    const consent = text ? await handleConsentKeyword(db, tenantId, ev.from, text) : null;
+    if (consent) {
+      await db.query(
+        "INSERT INTO conversation_notes (conversation_id, body) VALUES ($1, $2)",
+        [conversationId, consent === 'opted_out' ? 'Customer opted out of broadcasts (STOP).' : 'Customer opted in to broadcasts again (START).'],
+      );
+    }
     await forwardToTenant(db, queues, tenantId, 'message.received', {
       id: ins.rows[0]!.id,
       conversation_id: conversationId,
@@ -91,6 +101,7 @@ export async function handleEvent(ctx: AppContext, ev: GatewayEvent, log: { warn
       if (ev.pricing?.billable && ev.pricing.category) await incrementUsage(db, tenantId, `meta_billable:${ev.pricing.category}`);
     }
     if (ev.status === 'failed') await incrementUsage(db, tenantId, 'failed');
+    await syncRecipient(db, msg.id, ev.status);
   }
   await forwardToTenant(db, queues, tenantId, 'message.status', {
     id: msg.id,

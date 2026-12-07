@@ -59,6 +59,9 @@ export const SCOPE_PERMISSION: Record<string, Permission | null> = {
   'inbox:write': 'inbox.reply',
   'contacts:write': 'contacts.manage',
   'replies:manage': 'templates.manage',
+  'broadcasts:read': null,
+  'broadcasts:write': 'broadcasts.send',
+  'broadcasts:approve': 'broadcasts.approve',
 };
 
 export function scopesFor(perms: Permission[]): string[] {

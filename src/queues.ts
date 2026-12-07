@@ -3,6 +3,7 @@ import { Redis } from 'ioredis';
 
 export const SEND_QUEUE = 'outbound-messages';
 export const DELIVERY_QUEUE = 'webhook-deliveries';
+export const BROADCAST_QUEUE = 'broadcast-ticks';
 
 export interface SendJob {
   messageId: string;
