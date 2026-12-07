@@ -153,7 +153,6 @@ td > .badge:first-child { margin-left: 0; }
 .badge-warn { background: var(--warn-soft); color: var(--warn); }
 .badge-role-company_admin { background: var(--warn-soft); color: var(--warn); }
 .badge-role-company_user { background: var(--accent-soft); color: #0a5e5d; }
-.badge-role-developer { background: var(--info-soft); color: var(--info); }
 
 /* Offices, departments, setup */
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }

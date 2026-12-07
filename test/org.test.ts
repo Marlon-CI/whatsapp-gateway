@@ -24,7 +24,6 @@ describe('permissions', () => {
     expect(p).toContain('broadcasts.approve');
     expect(p).not.toContain('broadcasts.send');
     expect(p).not.toContain('made.up');
-    expect(effectivePermissions('developer', {})).toEqual(['reports.view', 'api.manage']);
   });
 });
 
@@ -106,8 +105,14 @@ describe.skipIf(!DB_URL)('offices and departments', () => {
     expect((await app.inject({ method: 'PATCH', url: '/auth/preferences', headers: u2, payload: { locale: 'nl' } })).statusCode).toBe(200);
     expect((await app.inject({ method: 'GET', url: '/auth/me', headers: u2 })).json().user.locale).toBe('nl');
 
-    // A developer only gets API access.
-    const dev = (await app.inject({ method: 'POST', url: '/v1/users', headers: g, payload: { name: 'Dev', email: 'dev@group.sr', role: 'developer' } })).json();
+    // The IT person: a company user with only API access ticked. There is no separate developer role.
+    expect((await app.inject({ method: 'POST', url: '/v1/users', headers: g, payload: { name: 'X', email: 'x@group.sr', role: 'developer' } })).statusCode).toBe(400);
+    const dev = (
+      await app.inject({
+        method: 'POST', url: '/v1/users', headers: g,
+        payload: { name: 'Dev', email: 'dev@group.sr', role: 'company_user', permissions: { 'api.manage': true, 'inbox.reply': false, 'broadcasts.send': false } },
+      })
+    ).json();
     const d = await login('dev@group.sr', dev.password);
     expect((await app.inject({ method: 'GET', url: '/v1/api-keys', headers: d })).statusCode).toBe(200);
     expect((await app.inject({ method: 'GET', url: '/v1/users', headers: d })).statusCode).toBe(403);
