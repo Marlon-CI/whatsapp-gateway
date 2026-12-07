@@ -208,7 +208,7 @@ function Invite({ me, offices, depts, onCreated }: { me: Me; offices: Office[]; 
         <Field label={t('Email')}><input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} required /></Field>
         <Field label={t('Role')}>
           <select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value as User['role'] })}>
-            {(['company_user', 'company_admin', 'developer'] as const).map((r) => <option key={r} value={r}>{t(ROLE_LABEL[r])}</option>)}
+            {(['company_user', 'company_admin'] as const).map((r) => <option key={r} value={r}>{t(ROLE_LABEL[r])}</option>)}
           </select>
         </Field>
         {!me.user.office_id && offices.length > 1 && (

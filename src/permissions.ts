@@ -19,14 +19,13 @@ export const PERMISSIONS = [
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
-export const CLIENT_ROLES = ['company_admin', 'company_user', 'developer'] as const;
+export const CLIENT_ROLES = ['company_admin', 'company_user'] as const;
 export type ClientRole = (typeof CLIENT_ROLES)[number];
 export type Role = 'operator' | ClientRole;
 
 export const ROLE_DEFAULTS: Record<ClientRole, readonly Permission[]> = {
   company_admin: PERMISSIONS,
   company_user: ['inbox.reply', 'broadcasts.send', 'reports.view'],
-  developer: ['api.manage', 'reports.view'],
 };
 
 export function effectivePermissions(role: Role, overrides: Record<string, boolean> | null | undefined): Permission[] {

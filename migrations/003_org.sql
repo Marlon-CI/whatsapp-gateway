@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS departments (
   UNIQUE (office_id, name)
 );
 
--- Roles follow SMSShout: operator (Lucelence), company admin, company user, developer.
+-- Roles follow SMSShout: operator (Lucelence), company admin, company user, developer (dropped in 003_roles_three).
 ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
 UPDATE users SET role = 'company_admin' WHERE role = 'owner';
 UPDATE users SET role = 'company_user' WHERE role = 'agent';
