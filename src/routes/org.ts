@@ -45,7 +45,7 @@ export async function orgRoutes(app: FastifyInstance, ctx: AppContext) {
       `SELECT o.id, o.name, o.country_code, o.languages, o.billing, o.created_at,
               (SELECT count(*) FROM departments d WHERE d.office_id = o.id)::int AS departments,
               (SELECT count(*) FROM users u WHERE u.office_id = o.id AND u.disabled_at IS NULL)::int AS users,
-              (SELECT coalesce(json_agg(json_build_object('phone_number_id', p.phone_number_id, 'display_phone', p.display_phone, 'verified_name', p.verified_name)), '[]')
+              (SELECT coalesce(json_agg(json_build_object('phone_number_id', p.phone_number_id, 'display_phone', p.display_phone, 'verified_name', p.verified_name, 'coexistence', p.coexistence, 'default_department_id', p.default_department_id)), '[]')
                  FROM phone_numbers p WHERE p.office_id = o.id) AS phone_numbers,
               (SELECT count(*) FROM messages m JOIN phone_numbers p ON p.phone_number_id = m.phone_number_id
                 WHERE p.office_id = o.id AND m.direction = 'outbound' AND m.created_at >= date_trunc('month', now()))::int AS sent_this_month
@@ -177,17 +177,29 @@ export async function orgRoutes(app: FastifyInstance, ctx: AppContext) {
   });
 
   /** Moves a WhatsApp number to another office of the same company. */
+  /** Move a number to another office, set the department new chats go to, or mark it as shared with the Business app. */
   app.patch<{ Params: { id: string } }>('/v1/phone-numbers/:id', { preHandler: requireTenant(db, 'offices:manage') }, async (req, reply) => {
-    const parsed = z.object({ office_id: uuid }).safeParse(req.body);
+    const parsed = z
+      .object({ office_id: uuid.optional(), default_department_id: uuid.nullable().optional(), coexistence: z.boolean().optional() })
+      .refine((b) => Object.keys(b).length > 0)
+      .safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'invalid_request' });
-    if (officeScope(req)) return reply.code(403).send({ error: 'group_admin_only' });
+    const b = parsed.data;
+    const scope = officeScope(req);
+    if (scope && b.office_id && b.office_id !== scope) return reply.code(403).send({ error: 'group_admin_only' });
     const { rowCount } = await db.query(
-      `UPDATE phone_numbers SET office_id = $3 WHERE phone_number_id = $1 AND tenant_id = $2
-          AND EXISTS (SELECT 1 FROM offices WHERE id = $3 AND tenant_id = $2)`,
-      [req.params.id, req.tenantId, parsed.data.office_id],
+      `UPDATE phone_numbers SET
+          office_id = COALESCE($3, office_id),
+          default_department_id = CASE WHEN $5 THEN $4 ELSE default_department_id END,
+          coexistence = COALESCE($6, coexistence)
+        WHERE phone_number_id = $1 AND tenant_id = $2
+          AND ($7::uuid IS NULL OR office_id = $7)
+          AND ($3::uuid IS NULL OR EXISTS (SELECT 1 FROM offices WHERE id = $3 AND tenant_id = $2))
+          AND ($4::uuid IS NULL OR EXISTS (SELECT 1 FROM departments WHERE id = $4 AND tenant_id = $2))`,
+      [req.params.id, req.tenantId, b.office_id ?? null, b.default_department_id ?? null, b.default_department_id !== undefined, b.coexistence ?? null, scope],
     );
     if (!rowCount) return reply.code(404).send({ error: 'not_found' });
-    await audit(db, actor(req), 'phone_number.moved', req.tenantId!, { phone_number_id: req.params.id, office_id: parsed.data.office_id });
+    await audit(db, actor(req), 'phone_number.updated', req.tenantId!, { phone_number_id: req.params.id, ...b });
     return { ok: true };
   });
 

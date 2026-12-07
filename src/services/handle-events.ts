@@ -3,6 +3,7 @@ import { incrementUsage } from '../db.js';
 import type { GatewayEvent } from './meta-events.js';
 import { forwardToTenant } from './forward.js';
 import { tenantForPhoneNumber, tenantForWaba } from './tenants.js';
+import { previewOf, touchConversation } from './conversations.js';
 
 const STATUS_RANK: Record<string, number> = { queued: 0, accepted: 1, sent: 2, delivered: 3, read: 4, failed: 5 };
 
@@ -22,17 +23,43 @@ export async function handleEvent(ctx: AppContext, ev: GatewayEvent, log: { warn
     return;
   }
 
-  if (ev.type === 'message.received') {
+  if (ev.type === 'message.echo') {
+    if ((await db.query('SELECT 1 FROM messages WHERE wa_message_id = $1', [ev.waMessageId])).rowCount) return;
+    const at = new Date(Number(ev.timestamp) * 1000 || Date.now());
+    const to = ev.to.replace(/^\+/, '');
+    const conversationId = await touchConversation(db, {
+      tenantId, phoneNumberId: ev.phoneNumberId, waId: to, direction: 'outbound', preview: previewOf(ev.messageType, ev.message), at,
+    });
     const ins = await db.query<{ id: string }>(
-      `INSERT INTO messages (tenant_id, phone_number_id, direction, wa_message_id, contact_wa_id, type, payload, status)
-       VALUES ($1, $2, 'inbound', $3, $4, $5, $6, 'received')
+      `INSERT INTO messages (tenant_id, phone_number_id, direction, wa_message_id, contact_wa_id, type, payload, status, conversation_id, source, created_at)
+       VALUES ($1, $2, 'outbound', $3, $4, $5, $6, 'sent', $7, 'app', $8)
        ON CONFLICT (wa_message_id) DO NOTHING RETURNING id`,
-      [tenantId, ev.phoneNumberId, ev.waMessageId, ev.from, ev.messageType, ev.message],
+      [tenantId, ev.phoneNumberId, ev.waMessageId, to, ev.messageType, ev.message, conversationId, at > new Date() ? new Date() : at],
+    );
+    if (ins.rowCount) {
+      await forwardToTenant(db, queues, tenantId, 'message.echo', { id: ins.rows[0]!.id, phone_number_id: ev.phoneNumberId, to, type: ev.messageType, timestamp: ev.timestamp, message: ev.message });
+    }
+    return;
+  }
+
+  if (ev.type === 'message.received') {
+    const seen = await db.query('SELECT 1 FROM messages WHERE wa_message_id = $1', [ev.waMessageId]);
+    if (seen.rowCount) return; // Meta retried a webhook we already handled.
+    const conversationId = await touchConversation(db, {
+      tenantId, phoneNumberId: ev.phoneNumberId, waId: ev.from, name: ev.contactName, direction: 'inbound',
+      preview: previewOf(ev.messageType, ev.message), at: new Date(Number(ev.timestamp) * 1000 || Date.now()),
+    });
+    const ins = await db.query<{ id: string }>(
+      `INSERT INTO messages (tenant_id, phone_number_id, direction, wa_message_id, contact_wa_id, type, payload, status, conversation_id, source, created_at)
+       VALUES ($1, $2, 'inbound', $3, $4, $5, $6, 'received', $7, 'customer', LEAST(now(), COALESCE(to_timestamp($8::bigint), now())))
+       ON CONFLICT (wa_message_id) DO NOTHING RETURNING id`,
+      [tenantId, ev.phoneNumberId, ev.waMessageId, ev.from, ev.messageType, ev.message, conversationId, /^\d+$/.test(ev.timestamp) ? ev.timestamp : null],
     );
     if (!ins.rowCount) return; // Meta retried a webhook we already handled.
     await incrementUsage(db, tenantId, 'inbound');
     await forwardToTenant(db, queues, tenantId, 'message.received', {
       id: ins.rows[0]!.id,
+      conversation_id: conversationId,
       phone_number_id: ev.phoneNumberId,
       from: ev.from,
       contact_name: ev.contactName ?? null,

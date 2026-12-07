@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { AppContext } from '../context.js';
 import { requireApiKey } from '../auth.js';
 import { resolveSender } from '../services/tenants.js';
+import { previewOf, touchConversation } from '../services/conversations.js';
 import { templateDisabled } from './templates.js';
 
 const MESSAGE_TYPES = ['text', 'template', 'image', 'document', 'audio', 'video', 'sticker', 'location', 'contacts', 'interactive', 'reaction'] as const;
@@ -42,10 +43,13 @@ export async function messageRoutes(app: FastifyInstance, ctx: AppContext) {
     const payload: Record<string, unknown> = { to, type: body.type, [body.type]: body[body.type] };
     if (body.context) payload.context = body.context;
 
+    const conversationId = await touchConversation(ctx.db, {
+      tenantId, phoneNumberId: sender.phoneNumberId, waId: to, direction: 'outbound', preview: previewOf(body.type, payload),
+    });
     const { rows } = await ctx.db.query<{ id: string; created_at: Date }>(
-      `INSERT INTO messages (tenant_id, phone_number_id, direction, contact_wa_id, type, payload, status, client_reference)
-       VALUES ($1, $2, 'outbound', $3, $4, $5, 'queued', $6) RETURNING id, created_at`,
-      [tenantId, sender.phoneNumberId, to, body.type, payload, body.client_reference ?? null],
+      `INSERT INTO messages (tenant_id, phone_number_id, direction, contact_wa_id, type, payload, status, client_reference, conversation_id, source, sent_by)
+       VALUES ($1, $2, 'outbound', $3, $4, $5, 'queued', $6, $7, $8, $9) RETURNING id, created_at`,
+      [tenantId, sender.phoneNumberId, to, body.type, payload, body.client_reference ?? null, conversationId, req.user ? 'inbox' : 'api', req.user?.id ?? null],
     );
     const msg = rows[0]!;
     await ctx.queues.send.add('send', { messageId: msg.id }, { jobId: msg.id });

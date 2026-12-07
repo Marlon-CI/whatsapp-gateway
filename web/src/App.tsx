@@ -4,6 +4,8 @@ import { useRoute } from './hooks';
 import { getLocale, PERMISSION_LABELS, setLocale, t, type Locale } from './i18n';
 import { Loading, useSubmit, ErrorNote, Field } from './ui';
 import { Overview } from './pages/Overview';
+import { Inbox } from './pages/Inbox';
+import { SavedReplies } from './pages/SavedReplies';
 import { Messages } from './pages/Messages';
 import { Templates } from './pages/Templates';
 import { Developers } from './pages/Developers';
@@ -134,8 +136,10 @@ function Shell({ me: realMe, onLogout, locale, onLocale }: { me: Me; onLogout: (
     ? [{ path: 'clients', label: t('Clients') }, { path: 'account', label: t('Account') }]
     : [
         { path: 'overview', label: t('Overview') },
+        ...(can(me, 'inbox.reply') ? [{ path: 'inbox', label: t('Inbox') }] : []),
         { path: 'messages', label: t('Messages') },
         { path: 'templates', label: t('Templates') },
+        ...(can(me, 'templates.manage') ? [{ path: 'replies', label: t('Saved replies') }] : []),
         ...(can(me, 'offices.manage') ? [{ path: 'setup', label: t('Set up WhatsApp') }, { path: 'offices', label: t('Offices') }] : []),
         ...(can(me, 'team.manage') ? [{ path: 'team', label: t('Team & departments') }] : []),
         ...(can(me, 'audit.view') ? [{ path: 'audit', label: t('Audit trail') }] : []),
@@ -151,6 +155,8 @@ function Shell({ me: realMe, onLogout, locale, onLocale }: { me: Me; onLogout: (
   else
     page = {
       overview: <Overview />,
+      inbox: <Inbox me={me} />,
+      replies: <SavedReplies />,
       messages: <Messages />,
       templates: <Templates canEdit={can(me, 'templates.manage')} />,
       setup: <Setup me={me} />,
@@ -204,7 +210,7 @@ function Shell({ me: realMe, onLogout, locale, onLocale }: { me: Me; onLogout: (
           </div>
         </div>
       </aside>
-      <main className="main">{page}</main>
+      <main className={current === 'inbox' && allowed ? 'main main-full' : 'main'}>{page}</main>
     </div>
   );
 }

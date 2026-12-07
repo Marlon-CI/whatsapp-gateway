@@ -23,6 +23,16 @@ export type GatewayEvent =
       pricing?: { billable?: boolean; category?: string; pricing_model?: string; type?: string };
       errors?: unknown[];
     }
+  | {
+      /** Coexistence: a message the business sent from the WhatsApp Business app on its phone. */
+      type: 'message.echo';
+      phoneNumberId: string;
+      waMessageId: string;
+      to: string;
+      messageType: string;
+      timestamp: string;
+      message: Record<string, unknown>;
+    }
   | { type: 'account.update'; field: string; wabaId: string; value: unknown };
 
 interface MetaPayload {
@@ -39,6 +49,20 @@ export function parseMetaWebhook(payload: MetaPayload): GatewayEvent[] {
   for (const entry of payload.entry ?? []) {
     for (const change of entry.changes ?? []) {
       const v = change.value ?? {};
+      if (change.field === 'smb_message_echoes') {
+        for (const m of v.message_echoes ?? []) {
+          events.push({
+            type: 'message.echo',
+            phoneNumberId: v.metadata?.phone_number_id,
+            waMessageId: m.id,
+            to: m.to,
+            messageType: m.type,
+            timestamp: m.timestamp,
+            message: m,
+          });
+        }
+        continue;
+      }
       if (change.field !== 'messages') {
         events.push({ type: 'account.update', field: change.field, wabaId: entry.id, value: v });
         continue;

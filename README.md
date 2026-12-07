@@ -93,3 +93,11 @@ Forwarded events: `message.received`, `message.status`, `message.failed`, `accou
 - Broadcast campaigns with opt-in records and opt-out handling
 - Chatbot and flow builder for the client's own business (general-purpose AI assistants are not allowed by Meta)
 - Per-number send rate limits based on each number's Meta throughput, invoices export, data-retention settings
+
+## Shared inbox
+
+Customer chats arrive at `/webhooks/meta` and become conversations (one per customer per number). New chats go to the number's default department. Users without "See every department" only see their departments' chats, unrouted chats and chats assigned to them. Free text is allowed within 24 hours of the customer's last message; after that only an approved template. Internal notes are never sent. Saved replies are inserted by typing `/` and the shortcut.
+
+Coexistence: when a number is also used in the WhatsApp Business app, subscribe the Meta app to the `smb_message_echoes` webhook field. Messages typed on the phone then appear in the same conversation, marked "WhatsApp Business app".
+
+API: `GET /v1/conversations`, `GET/PATCH /v1/conversations/:id`, `POST /v1/conversations/:id/messages|notes|read`, `GET/POST/DELETE /v1/saved-replies`, `GET/PATCH /v1/contacts`, `GET /v1/members`.
