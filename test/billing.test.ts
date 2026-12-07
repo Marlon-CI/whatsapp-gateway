@@ -144,8 +144,18 @@ describe.skipIf(!DB_URL)('plans, bundles, invoices and reports', () => {
     await app.inject({ method: 'PATCH', url: `/admin/tenants/${tenant.id}/billing`, headers: ADMIN, payload: { plan_id: await plan('starter'), billing_mode: 'prepaid' } });
     await db.query("INSERT INTO phone_numbers (tenant_id, waba_account_id, phone_number_id, display_phone, office_id) VALUES ($1, $2, 'OP1', '+597 2', $3)", [tenant.id, waba, office.id]);
 
-    const send = await app.inject({ method: 'POST', url: '/v1/messages', headers: a, payload: { to: '5978001111', type: 'text', text: { body: 'Uw bril is klaar' } } });
-    expect(send.statusCode).toBe(402);
+    // The plan's 750 included messages come first, with no bundle yet.
+    const msg = { to: '5978001111', type: 'text', text: { body: 'Uw bril is klaar' } };
+    expect((await app.inject({ method: 'POST', url: '/v1/messages', headers: a, payload: msg })).statusCode).toBe(202);
+    await db.query(
+      `INSERT INTO messages (tenant_id, phone_number_id, direction, contact_wa_id, type, payload, status)
+       SELECT $1, 'OP1', 'outbound', '5978001111', 'text', '{}', 'delivered' FROM generate_series(1, 749)`,
+      [tenant.id],
+    );
+    await db.query("UPDATE messages SET status = 'accepted' WHERE tenant_id = $1 AND status = 'queued'", [tenant.id]);
+    await chargeMessage(db, tenant.id); // the 750th included message costs nothing
+    expect((await db.query('SELECT prepaid_balance FROM tenants WHERE id = $1', [tenant.id])).rows[0].prepaid_balance).toBe(0);
+    expect((await app.inject({ method: 'POST', url: '/v1/messages', headers: a, payload: msg })).statusCode).toBe(402);
 
     const billing = (await app.inject({ method: 'GET', url: '/v1/billing', headers: a })).json();
     expect(billing.bundles[0]).toEqual({ messages: 1000, price_cents: 12000 });
@@ -161,8 +171,9 @@ describe.skipIf(!DB_URL)('plans, bundles, invoices and reports', () => {
     const inv = (await app.inject({ method: 'GET', url: `/v1/invoices/${ok.json().invoice_id}`, headers: a })).json();
     expect(inv).toMatchObject({ kind: 'bundle', total_cents: 11000, status: 'sent' });
 
-    expect((await app.inject({ method: 'POST', url: '/v1/messages', headers: a, payload: { to: '5978001111', type: 'text', text: { body: 'Uw bril is klaar' } } })).statusCode).toBe(202);
-    await chargeMessage(db, tenant.id);
+    expect((await app.inject({ method: 'POST', url: '/v1/messages', headers: a, payload: msg })).statusCode).toBe(202);
+    await db.query("UPDATE messages SET status = 'accepted' WHERE tenant_id = $1 AND status = 'queued'", [tenant.id]);
+    await chargeMessage(db, tenant.id); // message 751 comes from the bundle
     expect((await db.query('SELECT prepaid_balance FROM tenants WHERE id = $1', [tenant.id])).rows[0].prepaid_balance).toBe(999);
 
     // Prepaid monthly invoice: plan fee only, messages were paid through the bundle.

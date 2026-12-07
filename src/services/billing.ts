@@ -66,16 +66,40 @@ export function chatbotLimit(t: BillingTenant): number | null {
   return base + (t.chatbot_addon ? t.plan.addon_chatbots : 0);
 }
 
-/** May the company send n more messages now? Only prepaid companies can run out. */
-export async function hasCredit(db: Db, tenantId: string, n = 1): Promise<boolean> {
-  const { rows } = await db.query<{ billing_mode: string; prepaid_balance: number }>('SELECT billing_mode, prepaid_balance FROM tenants WHERE id = $1', [tenantId]);
+/**
+ * Prepaid companies first use their plan's included messages for the month, then their bundle.
+ * Returns how many included messages are left this month (counting messages Meta accepted).
+ */
+async function prepaidState(db: Db, tenantId: string) {
+  const { rows } = await db.query<{ billing_mode: string; prepaid_balance: number; included: number | null; used: number }>(
+    `SELECT t.billing_mode, t.prepaid_balance, p.included_messages AS included,
+            (SELECT count(*) FROM messages m WHERE m.tenant_id = t.id AND m.direction = 'outbound'
+                AND m.status IN ('accepted', 'sent', 'delivered', 'read') AND m.created_at >= date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')::int AS used
+       FROM tenants t LEFT JOIN plans p ON p.id = t.plan_id WHERE t.id = $1`,
+    [tenantId],
+  );
   const t = rows[0];
-  return !t || t.billing_mode !== 'prepaid' || t.prepaid_balance >= n;
+  if (!t) return null;
+  return { prepaid: t.billing_mode === 'prepaid', balance: t.prepaid_balance, used: t.used, includedLeft: Math.max(0, (t.included ?? 0) - t.used), included: t.included ?? 0 };
 }
 
-/** Takes one message off a prepaid balance after Meta accepted it. */
+/** May the company send n more messages now? Only prepaid companies can run out. */
+export async function hasCredit(db: Db, tenantId: string, n = 1): Promise<boolean> {
+  const t = await prepaidState(db, tenantId);
+  return !t || !t.prepaid || t.includedLeft + t.balance >= n;
+}
+
+/** After Meta accepted a message: a prepaid company pays from its bundle once the included messages are used. */
 export async function chargeMessage(db: Db, tenantId: string): Promise<void> {
-  await db.query("UPDATE tenants SET prepaid_balance = prepaid_balance - 1 WHERE id = $1 AND billing_mode = 'prepaid'", [tenantId]);
+  const t = await prepaidState(db, tenantId);
+  // `used` already counts the message that was just accepted.
+  if (!t?.prepaid || t.used <= t.included) return;
+  await db.query('UPDATE tenants SET prepaid_balance = prepaid_balance - 1 WHERE id = $1', [tenantId]);
+}
+
+/** Included messages left this month for a prepaid company (for the Billing page). */
+export async function includedLeft(db: Db, tenantId: string): Promise<number> {
+  return (await prepaidState(db, tenantId))?.includedLeft ?? 0;
 }
 
 export const monthRange = (month: string) => {

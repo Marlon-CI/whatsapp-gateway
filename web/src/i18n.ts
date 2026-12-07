@@ -467,7 +467,8 @@ const NL: Record<string, string> = {
   "The customer did not give a valid answer": "De klant gaf geen geldig antwoord",
   "Not found": "Niet gevonden",
   // Phase 5: billing, reports, invoices
-  'Messages come from your prepaid bundles ({price} a message)': 'Berichten gaan van uw vooruitbetaalde bundels af ({price} per bericht)',
+  '{n} messages included each month, then from your bundle ({price} a message)': '{n} berichten per maand inbegrepen, daarna van uw bundel ({price} per bericht)',
+  'Used after your {n} included messages this month.': 'Gebruikt na uw {n} inbegrepen berichten deze maand.',
   'Billing': 'Facturatie',
   'Your plan, this month so far, and your invoices.': 'Uw abonnement, deze maand tot nu toe en uw facturen.',
   'Plan': 'Abonnement',

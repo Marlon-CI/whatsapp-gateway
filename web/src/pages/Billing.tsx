@@ -50,7 +50,7 @@ function BillingHome() {
         <Stat label={t('Plan')} value={plan?.name ?? t('No plan yet')} hint={plan ? t('{fee} a month', { fee: money(plan.monthly_fee_cents, cur) }) : undefined} />
         <Stat label={t('Sent in {month}', { month: monthName })} value={usage.sent.toLocaleString()} />
         {prepaid ? (
-          <Stat label={t('Prepaid messages left')} value={tn.prepaid_balance.toLocaleString()} hint={tn.prepaid_balance < 200 ? t('Running low: request a bundle below.') : undefined} />
+          <Stat label={t('Prepaid messages left')} value={tn.prepaid_balance.toLocaleString()} hint={tn.prepaid_balance + Math.max(0, (plan?.included_messages ?? 0) - usage.sent) < 200 ? t('Running low: request a bundle below.') : plan && usage.sent < plan.included_messages ? t('Used after your {n} included messages this month.', { n: plan.included_messages.toLocaleString() }) : undefined} />
         ) : (
           <Stat label={t('Estimate this month')} value={money(estimateTotal, cur)} hint={t('Final amount on your invoice after the month ends.')} />
         )}
@@ -61,13 +61,13 @@ function BillingHome() {
           {!plan ? <Empty>{t('Lucelence has not set a plan for your company yet.')}</Empty> : (
             <>
               <div className="meters">
-                {!prepaid && <Meter label={t('Messages included this month')} used={Math.min(usage.sent, plan.included_messages)} limit={plan.included_messages} />}
+                <Meter label={t('Messages included this month')} used={Math.min(usage.sent, plan.included_messages)} limit={plan.included_messages} />
                 <Meter label={t('Chatbots switched on')} used={usage.chatbots_on} limit={usage.chatbot_limit} />
                 <Meter label={t('Offices')} used={usage.offices} limit={plan.multi_country ? null : 1} />
                 <Meter label={t('WhatsApp numbers')} used={usage.numbers} limit={null} />
               </div>
               <ul className="list small">
-                <li>{prepaid ? t('Messages come from your prepaid bundles ({price} a message)', { price: unit(Number(plan.overage_cents), cur) }) : t('{n} messages included, then {price} a message', { n: plan.included_messages.toLocaleString(), price: unit(Number(plan.overage_cents), cur) })}</li>
+                <li>{prepaid ? t('{n} messages included each month, then from your bundle ({price} a message)', { n: plan.included_messages.toLocaleString(), price: unit(Number(plan.overage_cents), cur) }) : t('{n} messages included, then {price} a message', { n: plan.included_messages.toLocaleString(), price: unit(Number(plan.overage_cents), cur) })}</li>
                 <li>{plan.max_chatbots === null ? t('Unlimited chatbots') : tn.chatbot_addon ? t('Chatbot builder add-on active') : t('{n} chatbots', { n: plan.max_chatbots })}</li>
                 <li>{plan.multi_country ? t('Offices in more countries') : t('One office')}</li>
                 {tn.ai_agent && <li>{t('AI agent add-on active')}</li>}
