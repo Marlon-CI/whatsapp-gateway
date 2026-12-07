@@ -6,6 +6,7 @@ import { Loading, useSubmit, ErrorNote, Field } from './ui';
 import { Overview } from './pages/Overview';
 import { Inbox } from './pages/Inbox';
 import { SavedReplies } from './pages/SavedReplies';
+import { Broadcasts } from './pages/Broadcasts';
 import { Messages } from './pages/Messages';
 import { Templates } from './pages/Templates';
 import { Developers } from './pages/Developers';
@@ -137,6 +138,7 @@ function Shell({ me: realMe, onLogout, locale, onLocale }: { me: Me; onLogout: (
     : [
         { path: 'overview', label: t('Overview') },
         ...(can(me, 'inbox.reply') ? [{ path: 'inbox', label: t('Inbox') }] : []),
+        ...(can(me, 'broadcasts.send') || can(me, 'broadcasts.approve') ? [{ path: 'broadcasts', label: t('Broadcasts') }] : []),
         { path: 'messages', label: t('Messages') },
         { path: 'templates', label: t('Templates') },
         ...(can(me, 'templates.manage') ? [{ path: 'replies', label: t('Saved replies') }] : []),
@@ -157,6 +159,7 @@ function Shell({ me: realMe, onLogout, locale, onLocale }: { me: Me; onLogout: (
       overview: <Overview />,
       inbox: <Inbox me={me} />,
       replies: <SavedReplies />,
+      broadcasts: <Broadcasts key={route[1] ?? 'list'} me={me} id={route[1]} />,
       messages: <Messages />,
       templates: <Templates canEdit={can(me, 'templates.manage')} />,
       setup: <Setup me={me} />,

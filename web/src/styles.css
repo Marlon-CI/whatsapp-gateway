@@ -283,3 +283,20 @@ td > .badge:first-child { margin-left: 0; }
 .shell.acting .sidebar { top: 44px; height: calc(100vh - 44px); }
 .row-actions { display: inline-flex; gap: 10px; align-items: center; }
 tr.off td { opacity: 0.55; }
+
+/* Broadcasts */
+.note-warn { background: var(--warn-soft); color: var(--warn); }
+.dropzone { display: grid; gap: 4px; place-items: center; text-align: center; padding: 28px; border: 2px dashed #cfd6d3; border-radius: var(--radius); cursor: pointer; background: #fafcfb; }
+.dropzone:hover { border-color: var(--accent); background: var(--accent-soft); }
+.dropzone input { width: auto; max-width: 100%; }
+.inline-fields { display: flex; gap: 8px; align-items: center; }
+.inline-fields input[type=number] { width: 90px; }
+.wa-preview { background: #efeae2; border-radius: 12px; padding: 12px 16px; display: grid; gap: 6px; justify-items: end; margin-top: 12px; }
+.wa-preview .muted { justify-self: start; }
+.indent { margin: 8px 0 12px 26px; }
+.funnel { display: grid; gap: 10px; }
+.funnel-row { display: grid; grid-template-columns: 90px 1fr 70px; gap: 10px; align-items: center; font-size: 0.9rem; }
+.funnel-bar { height: 10px; background: var(--bg); border-radius: 999px; overflow: hidden; }
+.funnel-bar span { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
+.funnel-row .num { text-align: right; font-variant-numeric: tabular-nums; }
+.card-head select { width: auto; min-width: 160px; }

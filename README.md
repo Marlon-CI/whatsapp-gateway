@@ -101,3 +101,11 @@ Customer chats arrive at `/webhooks/meta` and become conversations (one per cust
 Coexistence: when a number is also used in the WhatsApp Business app, subscribe the Meta app to the `smb_message_echoes` webhook field. Messages typed on the phone then appear in the same conversation, marked "WhatsApp Business app".
 
 API: `GET /v1/conversations`, `GET/PATCH /v1/conversations/:id`, `POST /v1/conversations/:id/messages|notes|read`, `GET/POST/DELETE /v1/saved-replies`, `GET/PATCH /v1/contacts`, `GET /v1/members`.
+
+## Broadcasts
+
+Upload an Excel (.xlsx) or CSV list in the dashboard, pick an approved template and link its `{{1}}`, `{{2}}` variables to columns. Numbers are cleaned up (local numbers get the office's country code), duplicates removed, and people who opted out are skipped. Marketing templates only go to people with consent (a yes/no column in the sheet, or START on WhatsApp). Customers who reply STOP / AFMELDEN are opted out of every later broadcast.
+
+A company user's broadcast waits for someone with "Approve broadcasts"; an approver's own broadcast is approved when submitted. The worker sends approved broadcasts in batches every 30 seconds, never during the office's quiet hours (default 21:00-08:00 local time), and can send an automatic follow-up template to people who did not read or did not reply after N hours. Optional SMS fallback sends a text through SMSShout to numbers WhatsApp could not reach: set `SMS_FALLBACK_URL`, `SMS_FALLBACK_TOKEN` and `SMS_FALLBACK_SENDER` (the request is `POST {to, text, sender}` as JSON with a bearer token; adjust `smsShoutSender` in `src/services/broadcasts.ts` to SMSShout's API).
+
+API: `POST /v1/broadcasts` (rows as JSON), `GET /v1/broadcasts[/:id]`, `POST /v1/broadcasts/:id/submit|approve|reject|pause|resume|cancel`, `GET /v1/broadcasts/:id/report.csv`. Event `broadcast.finished` goes to the client's webhook.
