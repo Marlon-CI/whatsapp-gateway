@@ -1,6 +1,6 @@
-# WhatsApp Gateway
+# ChatShout
 
-A multi-tenant WhatsApp gateway built on Meta's **official WhatsApp Cloud API**. Each client (bank, insurer or local business) connects its own WhatsApp number through Meta's Embedded Signup, then uses one REST API and one webhook to send and receive messages. Meta bills each client directly for WhatsApp messages; the gateway tracks usage for its own monthly fee and per-message fee.
+ChatShout, by Lucelence N.V., is a multi-tenant WhatsApp gateway built on Meta's **official WhatsApp Cloud API**. Each client (bank, insurer or local business) connects its own WhatsApp number through Meta's Embedded Signup, then uses one REST API and one webhook to send and receive messages. Meta bills each client directly for WhatsApp messages; the gateway tracks usage for its own monthly fee and per-message fee.
 
 ## What works now
 
@@ -12,9 +12,34 @@ A multi-tenant WhatsApp gateway built on Meta's **official WhatsApp Cloud API**.
 - **Usage.** Monthly counters for sent, delivered, inbound, failed and Meta-billable messages per category, plus the gateway fee for the month.
 - **Audit log** of admin and configuration actions.
 
+## Dashboard
+
+The dashboard is served at `/app/`, in the Lucelence look, in English or Dutch (each user picks; the choice is saved). Three kinds of users sign in:
+
+- **Lucelence admin (operator):** sees and does everything. Every client with this month's activity and expected fees; create clients, set fees, suspend, create onboarding links, add the client's first company admin. "Open company dashboard" works inside a company as its group admin (API: send `X-Tenant-Id` with an operator session); changes are audited under the operator's name.
+- **Company admin:** sets up WhatsApp (connect a number with Meta's Embedded Signup, add a card in Meta Billing), manages **offices** (one per country, each with its own numbers, languages and invoice choice), **departments** per office, users, and templates (including switching a template off in ChatShout). A company admin without an office is a group admin; with an office, an office admin who only sees that office.
+- **Company user:** works in their office and departments: messages, templates and (later) inbox and broadcasts.
+
+Each role has default permissions, and a company admin can switch single permissions on or off per user (for example "approve broadcasts"). API access is such a permission ("Manage API keys and webhooks"): give it to the IT person instead of a separate role. Every change goes into the **audit trail**, which admins can read in the dashboard.
+
+Create your own operator login once:
+
+```bash
+npm run create-operator -- you@example.com "Your Name"     # prints a password once
+# with Docker: docker compose run --rm api node dist/create-operator.js you@example.com "Your Name"
+```
+
+Set `BRAND_NAME` in `.env` to show your brand on the login page and sidebar. During development, `npm run dev:web` serves the dashboard with hot reload on :5173 and proxies the API on :3000.
+
+Security: passwords are hashed with scrypt; sessions are httpOnly cookies (`Secure` in production), stored hashed and ended on password change, disabling or suspension; changes made with a session need an `X-Requested-With: gateway` header against cross-site requests; login is rate-limited.
+
 ## Stack
 
-TypeScript on Node.js 22, Fastify, PostgreSQL, Redis with BullMQ, Docker. Chosen because one language covers the API, workers and the coming dashboard, the libraries are mature, and it runs on one small server at the start.
+TypeScript on Node.js 22, Fastify, PostgreSQL, Redis with BullMQ, Docker. Dashboard: React with Vite, no UI framework. Chosen because one language covers the API, workers and the coming dashboard, the libraries are mature, and it runs on one small server at the start.
+
+## Hosting
+
+See [docs/deploy-a2-hosting.md](docs/deploy-a2-hosting.md) for running ChatShout on an A2 Hosting (hosting.com) VPS with Docker, HTTPS and nightly backups. Shared hosting cannot run it.
 
 ## Run locally
 
@@ -63,7 +88,7 @@ Forwarded events: `message.received`, `message.status`, `message.failed`, `accou
 
 ## Roadmap
 
-- Web dashboard: clients, numbers, templates, message log, usage and invoices
+- Invoices export and password reset by email
 - Shared support inbox with agents and assignment
 - Broadcast campaigns with opt-in records and opt-out handling
 - Chatbot and flow builder for the client's own business (general-purpose AI assistants are not allowed by Meta)

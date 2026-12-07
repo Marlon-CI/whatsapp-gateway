@@ -1,0 +1,210 @@
+import { useEffect, useState } from 'react';
+import { api, can, getActAs, setActAs, ROLE_LABEL, type Me } from './api';
+import { useRoute } from './hooks';
+import { getLocale, PERMISSION_LABELS, setLocale, t, type Locale } from './i18n';
+import { Loading, useSubmit, ErrorNote, Field } from './ui';
+import { Overview } from './pages/Overview';
+import { Messages } from './pages/Messages';
+import { Templates } from './pages/Templates';
+import { Developers } from './pages/Developers';
+import { Team } from './pages/Team';
+import { Offices } from './pages/Offices';
+import { Audit } from './pages/Audit';
+import { Setup } from './pages/Setup';
+import { Account } from './pages/Account';
+import { Clients } from './pages/Clients';
+import { ClientDetail } from './pages/ClientDetail';
+
+export function App() {
+  const [me, setMe] = useState<Me | null>(null);
+  const [brand, setBrand] = useState('ChatShout');
+  const [checked, setChecked] = useState(false);
+  const [locale, setLoc] = useState<Locale>(getLocale());
+
+  const changeLocale = (l: Locale) => {
+    setLocale(l);
+    setLoc(l);
+    if (me) void api('/auth/preferences', { method: 'PATCH', body: { locale: l } }).catch(() => {});
+  };
+
+  const refresh = async () => {
+    try {
+      const m = await api<Me>('/auth/me');
+      setMe(m);
+      setBrand(m.brand);
+      setLocale(m.user.locale);
+      setLoc(m.user.locale);
+    } catch (e: any) {
+      setMe(null);
+      if (e.body?.brand) setBrand(e.body.brand);
+    } finally {
+      setChecked(true);
+    }
+  };
+  useEffect(() => {
+    void refresh();
+  }, []);
+  useEffect(() => {
+    document.title = brand;
+  }, [brand]);
+
+  if (!checked) return <div className="center"><Loading /></div>;
+  if (!me) return <Login key={locale} brand={brand} onDone={refresh} locale={locale} onLocale={changeLocale} />;
+  return (
+    <Shell
+      key={locale}
+      me={me}
+      locale={locale}
+      onLocale={changeLocale}
+      onLogout={async () => {
+        await api('/auth/logout', { method: 'POST' });
+        setMe(null);
+      }}
+    />
+  );
+}
+
+function LangSwitch({ locale, onLocale }: { locale: Locale; onLocale: (l: Locale) => void }) {
+  return (
+    <div className="lang-switch" role="group" aria-label={t('Language')}>
+      {(['nl', 'en'] as const).map((l) => (
+        <button key={l} type="button" className={l === locale ? 'on' : ''} aria-pressed={l === locale} onClick={() => onLocale(l)}>
+          {l.toUpperCase()}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Login({ brand, onDone, locale, onLocale }: { brand: string; onDone: () => void; locale: Locale; onLocale: (l: Locale) => void }) {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const { busy, error, submit } = useSubmit(async () => {
+    await api('/auth/login', { method: 'POST', body: { email, password } });
+    onDone();
+  });
+  return (
+    <div className="login-page">
+      <section className="login-brand">
+        <img src="/app/lucelence-white.png" alt="Lucelence Solutions" />
+        <div>
+          <div className="product-tag">{brand}</div>
+          <h1>{t('WhatsApp messaging for your business.')}</h1>
+          <p>{t('Broadcasts, a shared support inbox, notifications from your own systems and chatbots, on the official WhatsApp Business Platform. From the team behind SMSShout.')}</p>
+        </div>
+        <div className="facts">
+          <span>{t('Official Meta Cloud API')}</span>
+          <span>{t('Support from Paramaribo')}</span>
+          <LangSwitch locale={locale} onLocale={onLocale} />
+        </div>
+      </section>
+      <div className="login-form-wrap">
+        <form className="login" onSubmit={submit}>
+          <h1>{t('Sign in')}</h1>
+          <p className="muted">{t('Use the email address your account manager set up.')}</p>
+          <Field label={t('Email')}>
+            <input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />
+          </Field>
+          <Field label={t('Password')}>
+            <input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+          </Field>
+          <ErrorNote error={error === 'invalid credentials' ? t('Email or password is wrong.') : error} />
+          <button className="btn btn-primary btn-block" disabled={busy}>{busy ? t('Signing in…') : t('Sign in')}</button>
+          <p className="fine">ChatShout is a product of Lucelence N.V. WhatsApp is a trademark of Meta Platforms, Inc.</p>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+interface NavItem {
+  path: string;
+  label: string;
+}
+
+function Shell({ me: realMe, onLogout, locale, onLocale }: { me: Me; onLogout: () => void; locale: Locale; onLocale: (l: Locale) => void }) {
+  const route = useRoute();
+  const actAs = realMe.user.role === 'operator' ? getActAs() : null;
+  // A Lucelence admin inside a company works as its group admin, with every permission.
+  const me: Me = actAs
+    ? { ...realMe, tenant: actAs, office: null, user: { ...realMe.user, tenant_id: actAs.id, office_id: null, permissions: Object.keys(PERMISSION_LABELS) } }
+    : realMe;
+  const operator = me.user.role === 'operator' && !actAs;
+  const nav: NavItem[] = operator
+    ? [{ path: 'clients', label: t('Clients') }, { path: 'account', label: t('Account') }]
+    : [
+        { path: 'overview', label: t('Overview') },
+        { path: 'messages', label: t('Messages') },
+        { path: 'templates', label: t('Templates') },
+        ...(can(me, 'offices.manage') ? [{ path: 'setup', label: t('Set up WhatsApp') }, { path: 'offices', label: t('Offices') }] : []),
+        ...(can(me, 'team.manage') ? [{ path: 'team', label: t('Team & departments') }] : []),
+        ...(can(me, 'audit.view') ? [{ path: 'audit', label: t('Audit trail') }] : []),
+        ...(can(me, 'api.manage') ? [{ path: 'developers', label: t('API & webhooks') }] : []),
+        { path: 'account', label: t('Account') },
+      ];
+  const current = route[0] ?? nav[0]!.path;
+  const allowed = nav.some((n) => n.path === current);
+
+  let page;
+  if (!allowed) page = <p className="muted">{t('This page does not exist.')}</p>;
+  else if (operator) page = current === 'clients' ? (route[1] ? <ClientDetail id={route[1]} /> : <Clients />) : <Account />;
+  else
+    page = {
+      overview: <Overview />,
+      messages: <Messages />,
+      templates: <Templates canEdit={can(me, 'templates.manage')} />,
+      setup: <Setup me={me} />,
+      offices: <Offices me={me} />,
+      team: <Team me={me} />,
+      audit: <Audit />,
+      developers: <Developers />,
+      account: <Account />,
+    }[current];
+
+  const initials = me.user.name.split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('');
+  return (
+    <div className={actAs ? 'shell acting' : 'shell'}>
+      {actAs && (
+        <div className="act-banner" role="status">
+          {t('You are working in {name} as Lucelence admin.', { name: actAs.name })}
+          <button
+            className="btn btn-small"
+            onClick={() => {
+              setActAs(null);
+              window.location.hash = `#/clients/${actAs.id}`;
+              window.location.reload();
+            }}
+          >
+            {t('Back to all clients')}
+          </button>
+        </div>
+      )}
+      <aside className="sidebar">
+        <img className="brand-logo" src="/app/lucelence-white.png" alt="Lucelence Solutions" />
+        <div className="product-tag">{me.brand}</div>
+        <div className="tenant">
+          {operator ? t('Lucelence admin') : me.tenant?.name}
+          {me.office ? ` · ${me.office.name}` : !operator ? ` · ${t('All offices')}` : ''}
+        </div>
+        <nav aria-label="Main">
+          {nav.map((n) => (
+            <a key={n.path} href={`#/${n.path}`} className={n.path === current ? 'active' : ''} aria-current={n.path === current ? 'page' : undefined}>
+              {n.label}
+            </a>
+          ))}
+        </nav>
+        <div className="sidebar-foot">
+          <div className="who">
+            <span className="avatar" aria-hidden="true">{initials}</span>
+            <span><strong>{me.user.name}</strong><span>{t(ROLE_LABEL[me.user.role])}</span></span>
+          </div>
+          <div className="foot-row">
+            <LangSwitch locale={locale} onLocale={onLocale} />
+            <button className="btn btn-ghost btn-small" onClick={onLogout}>{t('Sign out')}</button>
+          </div>
+        </div>
+      </aside>
+      <main className="main">{page}</main>
+    </div>
+  );
+}

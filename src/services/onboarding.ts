@@ -30,6 +30,8 @@ export interface ConnectInput {
   phone_number_id: string;
   /** Six-digit two-step verification PIN to register the number with Cloud API. Omit for coexistence numbers. */
   pin?: string;
+  /** Office the number belongs to. Defaults to the company's first office. */
+  office_id?: string;
 }
 
 /** Steps Meta requires after Embedded Signup: exchange code, subscribe to webhooks, register the number. */
@@ -52,10 +54,12 @@ export async function connectWhatsApp(ctx: AppContext, tenantId: string, input: 
     if (waba.rows[0]!.tenant_id !== tenantId) throw new Error('This WhatsApp account is already connected to another client.');
     const hasDefault = await client.query('SELECT 1 FROM phone_numbers WHERE tenant_id = $1 AND is_default', [tenantId]);
     await client.query(
-      `INSERT INTO phone_numbers (tenant_id, waba_account_id, phone_number_id, display_phone, verified_name, is_default)
-       VALUES ($1, $2, $3, $4, $5, $6)
+      `INSERT INTO phone_numbers (tenant_id, waba_account_id, phone_number_id, display_phone, verified_name, is_default, office_id)
+       VALUES ($1, $2, $3, $4, $5, $6,
+               COALESCE((SELECT id FROM offices WHERE id = $7::uuid AND tenant_id = $1),
+                        (SELECT id FROM offices WHERE tenant_id = $1 ORDER BY created_at LIMIT 1)))
        ON CONFLICT (phone_number_id) DO UPDATE SET display_phone = EXCLUDED.display_phone, verified_name = EXCLUDED.verified_name`,
-      [tenantId, waba.rows[0]!.id, input.phone_number_id, info.display_phone_number ?? null, info.verified_name ?? null, !hasDefault.rowCount],
+      [tenantId, waba.rows[0]!.id, input.phone_number_id, info.display_phone_number ?? null, info.verified_name ?? null, !hasDefault.rowCount, input.office_id ?? null],
     );
     await client.query('COMMIT');
   } catch (err) {

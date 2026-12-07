@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { AppContext } from '../context.js';
 import { requireApiKey } from '../auth.js';
 import { resolveSender } from '../services/tenants.js';
+import { templateDisabled } from './templates.js';
 
 const MESSAGE_TYPES = ['text', 'template', 'image', 'document', 'audio', 'video', 'sticker', 'location', 'contacts', 'interactive', 'reaction'] as const;
 
@@ -28,6 +29,12 @@ export async function messageRoutes(app: FastifyInstance, ctx: AppContext) {
     const body = parsed.data as z.infer<typeof sendMessageSchema> & Record<string, unknown>;
     const tenantId = req.tenantId!;
 
+    if (body.type === 'template') {
+      const tp = body.template as { name?: string; language?: { code?: string } };
+      if (tp?.name && tp.language?.code && (await templateDisabled(ctx.db, tenantId, tp.name, tp.language.code))) {
+        return reply.code(409).send({ error: 'template_disabled', message: 'Your company switched this template off.' });
+      }
+    }
     const sender = await resolveSender(ctx.db, ctx.config.ENCRYPTION_KEY, tenantId, body.phone_number_id);
     if (!sender) return reply.code(409).send({ error: 'no_whatsapp_number', message: 'Connect a WhatsApp number before sending.' });
 
@@ -46,7 +53,7 @@ export async function messageRoutes(app: FastifyInstance, ctx: AppContext) {
   });
 
   app.get<{ Params: { id: string } }>('/v1/messages/:id', { preHandler: requireApiKey(ctx.db, 'messages:read') }, async (req, reply) => {
-    if (!z.string().uuid().safeParse(req.params.id).success) return reply.code(404).send({ error: 'not_found' });
+    if (!z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i).safeParse(req.params.id).success) return reply.code(404).send({ error: 'not_found' });
     const { rows } = await ctx.db.query(
       `SELECT id, direction, wa_message_id, contact_wa_id, type, payload, status, error, pricing_category,
               client_reference, created_at, updated_at
@@ -56,16 +63,21 @@ export async function messageRoutes(app: FastifyInstance, ctx: AppContext) {
     return rows[0] ?? reply.code(404).send({ error: 'not_found' });
   });
 
-  app.get<{ Querystring: { limit?: string; before?: string } }>(
+  app.get<{ Querystring: { limit?: string; before?: string; contact?: string; direction?: string; status?: string } }>(
     '/v1/messages',
     { preHandler: requireApiKey(ctx.db, 'messages:read') },
     async (req) => {
       const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 200);
       const before = req.query.before ? new Date(req.query.before) : new Date();
       const { rows } = await ctx.db.query(
-        `SELECT id, direction, wa_message_id, contact_wa_id, type, status, pricing_category, client_reference, created_at
-           FROM messages WHERE tenant_id = $1 AND created_at < $2 ORDER BY created_at DESC LIMIT $3`,
-        [req.tenantId, before, limit],
+        `SELECT id, direction, wa_message_id, contact_wa_id, type, payload, status, error, pricing_category, client_reference, created_at
+           FROM messages
+          WHERE tenant_id = $1 AND created_at < $2
+            AND ($4::text IS NULL OR contact_wa_id = $4)
+            AND ($5::text IS NULL OR direction = $5)
+            AND ($6::text IS NULL OR status = $6)
+          ORDER BY created_at DESC LIMIT $3`,
+        [req.tenantId, before, limit, req.query.contact?.replace(/^\+/, '') || null, req.query.direction || null, req.query.status || null],
       );
       return { data: rows };
     },

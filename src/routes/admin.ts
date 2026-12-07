@@ -2,16 +2,18 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { AppContext } from '../context.js';
 import { requireAdmin } from '../auth.js';
+import { CLIENT_ROLES } from '../permissions.js';
 import { audit } from '../db.js';
 import { generateApiKey } from '../lib/crypto.js';
 import { connectWhatsApp, createOnboardingToken } from '../services/onboarding.js';
 import { usageReport } from './account.js';
+import { createUser, DuplicateEmailError, newUserSchema } from '../services/users.js';
 
-const uuid = z.string().uuid();
+const uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
 
 /** Operator routes for running the platform: tenants, keys, onboarding and billing data. */
 export async function adminRoutes(app: FastifyInstance, ctx: AppContext) {
-  app.addHook('preHandler', requireAdmin(ctx.config.ADMIN_TOKEN));
+  app.addHook('preHandler', requireAdmin(ctx.config.ADMIN_TOKEN, ctx.db));
 
   app.post('/admin/tenants', async (req, reply) => {
     const parsed = z
@@ -20,6 +22,9 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext) {
         monthly_fee_cents: z.number().int().min(0).default(0),
         per_message_fee_cents: z.number().min(0).default(0),
         currency: z.string().length(3).default('USD'),
+        first_office: z
+          .object({ name: z.string().min(1).max(100), country_code: z.string().regex(/^[A-Z]{2}$/), languages: z.array(z.enum(['nl', 'en', 'pap', 'es'])).min(1) })
+          .optional(),
       })
       .safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'invalid_request', issues: parsed.error.issues });
@@ -28,6 +33,12 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext) {
       'INSERT INTO tenants (name, monthly_fee_cents, per_message_fee_cents, currency) VALUES ($1, $2, $3, $4) RETURNING *',
       [b.name, b.monthly_fee_cents, b.per_message_fee_cents, b.currency.toUpperCase()],
     );
+    await ctx.db.query('INSERT INTO offices (tenant_id, name, country_code, languages) VALUES ($1, $2, $3, $4)', [
+      rows[0].id,
+      b.first_office?.name ?? 'Suriname',
+      b.first_office?.country_code ?? 'SR',
+      b.first_office?.languages ?? ['nl', 'en'],
+    ]);
     await audit(ctx.db, 'admin', 'tenant.created', rows[0].id, b);
     return reply.code(201).send(rows[0]);
   });
@@ -94,6 +105,52 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext) {
     if (!rows[0]) return reply.code(404).send({ error: 'not_found' });
     await audit(ctx.db, 'admin', 'api_key.revoked', rows[0].tenant_id, { id: req.params.keyId });
     return reply.code(204).send();
+  });
+
+  app.get('/admin/overview', async () => {
+    const month = new Date().toISOString().slice(0, 7);
+    const { rows } = await ctx.db.query(
+      `SELECT t.id, t.name, t.status, t.monthly_fee_cents, t.per_message_fee_cents, t.currency,
+              (SELECT count(*) FROM phone_numbers p WHERE p.tenant_id = t.id)::int AS phone_numbers,
+              COALESCE((SELECT count FROM usage_counters u WHERE u.tenant_id = t.id AND u.month = $1 AND u.metric = 'sent'), 0)::int AS sent,
+              COALESCE((SELECT count FROM usage_counters u WHERE u.tenant_id = t.id AND u.month = $1 AND u.metric = 'inbound'), 0)::int AS inbound
+         FROM tenants t ORDER BY t.name`,
+      [`${month}-01`],
+    );
+    const revenue = rows.reduce(
+      (sum: number, t: any) => sum + (t.status === 'active' ? t.monthly_fee_cents + Math.round(t.sent * Number(t.per_message_fee_cents)) : 0),
+      0,
+    );
+    return { month, tenants: rows, estimated_revenue_cents: revenue };
+  });
+
+  app.get<{ Params: { id: string } }>('/admin/tenants/:id', async (req, reply) => {
+    if (!uuid.safeParse(req.params.id).success) return reply.code(404).send({ error: 'not_found' });
+    const [tenant, numbers, users, keys] = await Promise.all([
+      ctx.db.query('SELECT * FROM tenants WHERE id = $1', [req.params.id]),
+      ctx.db.query('SELECT phone_number_id, display_phone, verified_name, is_default, created_at FROM phone_numbers WHERE tenant_id = $1 ORDER BY created_at', [req.params.id]),
+      ctx.db.query('SELECT id, email, name, role, disabled_at, last_login_at FROM users WHERE tenant_id = $1 ORDER BY created_at', [req.params.id]),
+      ctx.db.query('SELECT id, name, prefix, last_used_at, revoked_at, created_at FROM api_keys WHERE tenant_id = $1 ORDER BY created_at DESC', [req.params.id]),
+    ]);
+    if (!tenant.rows[0]) return reply.code(404).send({ error: 'not_found' });
+    return { tenant: tenant.rows[0], phone_numbers: numbers.rows, users: users.rows, api_keys: keys.rows };
+  });
+
+  /** Creates a dashboard login for a client. A password is generated and returned once if none is given. */
+  app.post<{ Params: { id: string } }>('/admin/tenants/:id/users', async (req, reply) => {
+    if (!uuid.safeParse(req.params.id).success) return reply.code(404).send({ error: 'not_found' });
+    const parsed = newUserSchema.extend({ role: z.enum(CLIENT_ROLES).default('company_admin') }).safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: 'invalid_request', issues: parsed.error.issues });
+    const exists = await ctx.db.query('SELECT 1 FROM tenants WHERE id = $1', [req.params.id]);
+    if (!exists.rowCount) return reply.code(404).send({ error: 'not_found' });
+    try {
+      const created = await createUser(ctx.db, { ...parsed.data, tenantId: req.params.id });
+      await audit(ctx.db, 'admin', 'user.created', req.params.id, { id: created.user.id, role: parsed.data.role });
+      return reply.code(201).send(created);
+    } catch (err) {
+      if (err instanceof DuplicateEmailError) return reply.code(409).send({ error: 'email_taken', message: err.message });
+      throw err;
+    }
   });
 
   /** A link the client opens to connect their WhatsApp number through Meta's Embedded Signup. */
