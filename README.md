@@ -12,9 +12,27 @@ A multi-tenant WhatsApp gateway built on Meta's **official WhatsApp Cloud API**.
 - **Usage.** Monthly counters for sent, delivered, inbound, failed and Meta-billable messages per category, plus the gateway fee for the month.
 - **Audit log** of admin and configuration actions.
 
+## Dashboard
+
+The dashboard is served at `/app/`. Two kinds of people sign in:
+
+- **You, the operator:** see every client with this month's activity and expected fees, create clients, set their monthly and per-message fees, suspend them, create onboarding links, and add the client's first owner login.
+- **Client users:** owners see their overview (messages per day, this month's bill), message log with details, a send form for templates and free text, templates (create and submit to Meta), API keys, webhook settings and their team. Agents can read and send messages only.
+
+Create your own operator login once:
+
+```bash
+npm run create-operator -- you@example.com "Your Name"     # prints a password once
+# with Docker: docker compose run --rm api node dist/create-operator.js you@example.com "Your Name"
+```
+
+Set `BRAND_NAME` in `.env` to show your brand on the login page and sidebar. During development, `npm run dev:web` serves the dashboard with hot reload on :5173 and proxies the API on :3000.
+
+Security: passwords are hashed with scrypt; sessions are httpOnly cookies (`Secure` in production), stored hashed and ended on password change, disabling or suspension; changes made with a session need an `X-Requested-With: gateway` header against cross-site requests; login is rate-limited.
+
 ## Stack
 
-TypeScript on Node.js 22, Fastify, PostgreSQL, Redis with BullMQ, Docker. Chosen because one language covers the API, workers and the coming dashboard, the libraries are mature, and it runs on one small server at the start.
+TypeScript on Node.js 22, Fastify, PostgreSQL, Redis with BullMQ, Docker. Dashboard: React with Vite, no UI framework. Chosen because one language covers the API, workers and the coming dashboard, the libraries are mature, and it runs on one small server at the start.
 
 ## Run locally
 
@@ -63,7 +81,7 @@ Forwarded events: `message.received`, `message.status`, `message.failed`, `accou
 
 ## Roadmap
 
-- Web dashboard: clients, numbers, templates, message log, usage and invoices
+- Invoices export and password reset by email
 - Shared support inbox with agents and assignment
 - Broadcast campaigns with opt-in records and opt-out handling
 - Chatbot and flow builder for the client's own business (general-purpose AI assistants are not allowed by Meta)
