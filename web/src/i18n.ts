@@ -36,6 +36,9 @@ const EN: Record<string, string> = {
   'api.manage': 'Manage API keys and webhooks',
 };
 
+/** Every permission, in display order (keys of the labels above). */
+export const PERMISSION_LABELS = Object.fromEntries(Object.entries(EN).filter(([k]) => k.includes('.')));
+
 const NL: Record<string, string> = {
   // Shell and sign-in
   'Sign in': 'Inloggen',
@@ -148,4 +151,10 @@ const NL: Record<string, string> = {
   'Password changed. Other devices were signed out.': 'Wachtwoord gewijzigd. Andere apparaten zijn uitgelogd.',
   'Rename': 'Hernoemen',
   'New name for {name}': 'Nieuwe naam voor {name}',
+  'You are working in {name} as Lucelence admin.': 'U werkt in {name} als Lucelence-beheerder.',
+  'Back to all clients': 'Terug naar alle klanten',
+  'Open company dashboard': 'Open dashboard van dit bedrijf',
+  'Switch off': 'Uitzetten',
+  'Switch on': 'Aanzetten',
+  'Off in ChatShout': 'Uit in ChatShout',
 };

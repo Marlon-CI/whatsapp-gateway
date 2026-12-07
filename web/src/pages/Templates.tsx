@@ -10,6 +10,7 @@ interface Template {
   language: string;
   category: string;
   status: string;
+  disabled?: boolean;
   components?: { type: string; text?: string }[];
 }
 
@@ -28,15 +29,28 @@ export function Templates({ canEdit }: { canEdit: boolean }) {
         <ErrorNote error={error === 'no whatsapp account' ? 'Connect a WhatsApp number first.' : error} />
         {loading && !data ? <Loading /> : !data?.data.length ? (!error && <Empty>No templates yet.</Empty>) : (
           <table className="table">
-            <thead><tr><th>Name</th><th>Category</th><th>Language</th><th>Text</th><th>Status</th></tr></thead>
+            <thead><tr><th>Name</th><th>Category</th><th>Language</th><th>Text</th><th>Status</th>{canEdit && <th />}</tr></thead>
             <tbody>
-              {data.data.map((t) => (
-                <tr key={t.id}>
-                  <td><code>{t.name}</code></td>
-                  <td>{t.category.toLowerCase()}</td>
-                  <td>{t.language}</td>
-                  <td className="truncate">{t.components?.find((c) => c.type === 'BODY')?.text}</td>
-                  <td><StatusBadge status={t.status} /></td>
+              {data.data.map((tp) => (
+                <tr key={tp.id} className={tp.disabled ? 'off' : ''}>
+                  <td><code>{tp.name}</code></td>
+                  <td>{tp.category.toLowerCase()}</td>
+                  <td>{tp.language}</td>
+                  <td className="truncate">{tp.components?.find((c) => c.type === 'BODY')?.text}</td>
+                  <td>{tp.disabled ? <span className="badge badge-warn">{t('Off in ChatShout')}</span> : <StatusBadge status={tp.status} />}</td>
+                  {canEdit && (
+                    <td>
+                      <button
+                        className="btn btn-small btn-ghost"
+                        onClick={async () => {
+                          await api(`/v1/templates/${encodeURIComponent(tp.name)}/${encodeURIComponent(tp.language)}/disabled`, { method: 'PUT', body: { disabled: !tp.disabled } });
+                          void reload();
+                        }}
+                      >
+                        {tp.disabled ? t('Switch on') : t('Switch off')}
+                      </button>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

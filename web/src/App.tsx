@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { api, can, ROLE_LABEL, type Me } from './api';
+import { api, can, getActAs, setActAs, ROLE_LABEL, type Me } from './api';
 import { useRoute } from './hooks';
-import { getLocale, setLocale, t, type Locale } from './i18n';
+import { getLocale, PERMISSION_LABELS, setLocale, t, type Locale } from './i18n';
 import { Loading, useSubmit, ErrorNote, Field } from './ui';
 import { Overview } from './pages/Overview';
 import { Messages } from './pages/Messages';
@@ -122,9 +122,14 @@ interface NavItem {
   label: string;
 }
 
-function Shell({ me, onLogout, locale, onLocale }: { me: Me; onLogout: () => void; locale: Locale; onLocale: (l: Locale) => void }) {
+function Shell({ me: realMe, onLogout, locale, onLocale }: { me: Me; onLogout: () => void; locale: Locale; onLocale: (l: Locale) => void }) {
   const route = useRoute();
-  const operator = me.user.role === 'operator';
+  const actAs = realMe.user.role === 'operator' ? getActAs() : null;
+  // A Lucelence admin inside a company works as its group admin, with every permission.
+  const me: Me = actAs
+    ? { ...realMe, tenant: actAs, office: null, user: { ...realMe.user, tenant_id: actAs.id, office_id: null, permissions: Object.keys(PERMISSION_LABELS) } }
+    : realMe;
+  const operator = me.user.role === 'operator' && !actAs;
   const nav: NavItem[] = operator
     ? [{ path: 'clients', label: t('Clients') }, { path: 'account', label: t('Account') }]
     : [
@@ -158,7 +163,22 @@ function Shell({ me, onLogout, locale, onLocale }: { me: Me; onLogout: () => voi
 
   const initials = me.user.name.split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('');
   return (
-    <div className="shell">
+    <div className={actAs ? 'shell acting' : 'shell'}>
+      {actAs && (
+        <div className="act-banner" role="status">
+          {t('You are working in {name} as Lucelence admin.', { name: actAs.name })}
+          <button
+            className="btn btn-small"
+            onClick={() => {
+              setActAs(null);
+              window.location.hash = `#/clients/${actAs.id}`;
+              window.location.reload();
+            }}
+          >
+            {t('Back to all clients')}
+          </button>
+        </div>
+      )}
       <aside className="sidebar">
         <img className="brand-logo" src="/app/lucelence-white.png" alt="Lucelence Solutions" />
         <div className="product-tag">{me.brand}</div>
