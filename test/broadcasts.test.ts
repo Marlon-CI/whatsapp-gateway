@@ -48,7 +48,9 @@ describe.skipIf(!DB_URL)('broadcasts', () => {
   let app: FastifyInstance;
   let ctx: AppContext;
   const sent: string[] = [];
-  const midday = new Date('2026-12-08T15:00:00Z'); // 12:00 in Paramaribo
+  // 12:00 in Paramaribo tomorrow, so quiet hours never get in the way of the test.
+  const midday = new Date(new Date().toISOString().slice(0, 10) + 'T15:00:00Z');
+  midday.setUTCDate(midday.getUTCDate() + 1);
 
   beforeAll(async () => {
     db = createDb(DB_URL!);
@@ -120,7 +122,7 @@ describe.skipIf(!DB_URL)('broadcasts', () => {
     expect((await app.inject({ method: 'POST', url: `/v1/broadcasts/${b.id}/approve`, headers: a })).json().status).toBe('approved');
 
     // Quiet hours hold it back; at noon it goes in batches.
-    expect((await broadcastTick(ctx, { now: new Date('2026-12-08T02:00:00Z') })).queued).toBe(0);
+    expect((await broadcastTick(ctx, { now: new Date(midday.getTime() - 13 * 3600_000) })).queued).toBe(0); // 23:00 local
     expect((await broadcastTick(ctx, { now: midday, batch: 2 })).queued).toBe(2);
     expect((await broadcastTick(ctx, { now: midday, batch: 2 })).queued).toBe(1);
     const fin = await broadcastTick(ctx, { now: midday, batch: 2 });
@@ -139,9 +141,9 @@ describe.skipIf(!DB_URL)('broadcasts', () => {
     expect(detail.status).toBe('done');
 
     // A day later: a follow-up for the unread one, SMS for the failed one.
-    await db.query("UPDATE messages SET created_at = now() - interval '25 hours' WHERE source = 'broadcast'");
+    await db.query("UPDATE messages SET created_at = $1::timestamptz - interval '25 hours' WHERE source = 'broadcast'", [midday]);
     const smsSent: string[] = [];
-    const later = await broadcastTick(ctx, { now: new Date(), sendSms: async (m) => (smsSent.push(`${m.to}: ${m.text}`), true) });
+    const later = await broadcastTick(ctx, { now: midday, sendSms: async (m) => (smsSent.push(`${m.to}: ${m.text}`), true) });
     expect(later.followups).toBe(1);
     expect(smsSent).toEqual(['5978000005: Beste Eva, uw premie van SRD 75 staat open.']);
     const follow = (await db.query("SELECT contact_wa_id, payload FROM messages WHERE client_reference LIKE 'followup:%'")).rows;
