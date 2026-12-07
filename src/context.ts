@@ -11,4 +11,6 @@ export interface AppContext {
   queues: Queues;
   /** Replaces the Claude-backed AI agent, for tests and demos. */
   ai?: EngineDeps['ai'];
+  /** Replaces calls to the company's own system, for tests and demos. */
+  callApi?: EngineDeps['callApi'];
 }

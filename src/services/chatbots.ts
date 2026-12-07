@@ -3,6 +3,7 @@ import { incrementUsage } from '../db.js';
 import { createAiAgent } from './ai-agent.js';
 import { flowSchema, inputFromMessage, newState, step, type AiTurn, type BotAction, type BotFlow, type BotInput, type BotState, type EngineDeps } from './bot-engine.js';
 import { previewOf } from './conversations.js';
+import { apiCaller } from './bot-api.js';
 
 interface Inbound {
   messageId?: string;
@@ -46,6 +47,11 @@ export async function aiFor(ctx: AppContext, tenantId: string): Promise<EngineDe
     await incrementUsage(ctx.db, tenantId, 'ai_answers');
     return res;
   };
+}
+
+async function webhookSecret(ctx: AppContext, tenantId: string): Promise<string | null> {
+  const { rows } = await ctx.db.query<{ secret: string }>('SELECT secret FROM webhook_endpoints WHERE tenant_id = $1', [tenantId]);
+  return rows[0]?.secret ?? null;
 }
 
 /** The last messages of a conversation, for the AI agent. */
@@ -137,6 +143,7 @@ export async function runChatbots(ctx: AppContext, ev: Inbound): Promise<boolean
     timezone: conv.timezone ?? undefined,
     contactName: ev.contactName,
     flowToken: `cs:${ev.conversationId}`,
+    callApi: ctx.callApi ?? apiCaller({ secret: await webhookSecret(ctx, ev.tenantId), conversationId: ev.conversationId, waId: ev.waId }),
   });
 
   if (sessionId) {
@@ -173,6 +180,12 @@ async function applyActions(ctx: AppContext, ev: Inbound, actions: BotAction[], 
       await db.query('UPDATE conversations SET last_message_at = now(), last_preview = $2 WHERE id = $1', [ev.conversationId, a.preview]);
       // Several replies in a row are spaced out so they arrive in order.
       await ctx.queues.send.add('send', { messageId: rows[0]!.id }, { jobId: rows[0]!.id, delay: sent++ * 1500 });
+    } else if (a.kind === 'label') {
+      await db.query(
+        `UPDATE contacts SET tags = CASE WHEN $2 = ANY(tags) THEN tags ELSE array_append(tags, $2) END
+          WHERE id = (SELECT contact_id FROM conversations WHERE id = $1)`,
+        [ev.conversationId, a.tag],
+      );
     } else {
       const answers = Object.entries(vars).filter(([k]) => k !== 'last_choice');
       const note = [`Bot handed over: ${a.reason}.`, ...answers.map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : String(v)}`)].join('\n');

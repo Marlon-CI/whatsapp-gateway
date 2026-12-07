@@ -61,6 +61,17 @@ export const nodeSchema = z.discriminatedUnion('type', [
     }),
     next,
   }),
+  z.object({
+    type: z.literal('api'), id, x: z.number(), y: z.number(),
+    data: z.object({
+      // The company's own system. ChatShout posts the answers so far and saves the JSON reply.
+      url: z.string().max(500).regex(/^https:\/\/[^\s]+$/, 'Use an https:// address'),
+      variable: z.string().regex(/^[a-z][a-z0-9_]{0,30}$/),
+    }),
+    next,
+    else_next: next,
+  }),
+  z.object({ type: z.literal('label'), id, x: z.number(), y: z.number(), data: z.object({ tag: z.string().trim().min(1).max(40) }), next }),
   z.object({ type: z.literal('end'), id, x: z.number(), y: z.number(), data: z.object({ text: text.optional() }) }),
 ]);
 export type BotNode = z.infer<typeof nodeSchema>;
@@ -84,7 +95,7 @@ export type BotFlow = z.infer<typeof flowSchema>;
 export function targets(n: BotNode): string[] {
   const out: (string | null | undefined)[] = [];
   if ('next' in n) out.push(n.next);
-  if (n.type === 'condition') out.push(n.else_next);
+  if (n.type === 'condition' || n.type === 'api') out.push(n.else_next);
   if (n.type === 'buttons' || n.type === 'list') out.push(...n.data.options.map((o) => o.next));
   return out.filter((t): t is string => !!t);
 }
@@ -107,7 +118,8 @@ export type BotInput =
 
 export type BotAction =
   | { kind: 'send'; payload: Record<string, unknown>; preview: string }
-  | { kind: 'handover'; department_id: string | null; reason: string };
+  | { kind: 'handover'; department_id: string | null; reason: string }
+  | { kind: 'label'; tag: string };
 
 export interface AiTurn {
   role: 'customer' | 'business';
@@ -119,6 +131,8 @@ export interface EngineDeps {
   /** The AI agent. Missing when the company has no AI add-on or no API key is set. */
   ai?: (node: Extract<BotNode, { type: 'ai' }>, history: AiTurn[], vars: Record<string, unknown>) => Promise<AiResult>;
   history?: () => Promise<AiTurn[]>;
+  /** Calls the company's own system for an API step. Missing in the test chat: the step then fails. */
+  callApi?: (url: string, vars: Record<string, unknown>) => Promise<unknown>;
   /** For the office-hours condition. */
   now?: Date;
   timezone?: string;
@@ -388,6 +402,21 @@ export async function step(flow: BotFlow, state: BotState, input: BotInput, deps
       case 'condition':
         cursor = check(n, s.vars, deps) ? n.next : n.else_next;
         continue;
+      case 'label':
+        actions.push({ kind: 'label', tag: n.data.tag });
+        cursor = n.next;
+        continue;
+      case 'api': {
+        const url = n.data.url.replace(/\{\{\s*([a-z][a-z0-9_.]*)\s*\}\}/gi, (_m, k: string) => encodeURIComponent(fill(`{{${k}}}`, s.vars, deps.contactName)));
+        try {
+          if (!deps.callApi) throw new Error('No connection in the test chat');
+          s.vars[n.data.variable] = await deps.callApi(url, s.vars);
+          cursor = n.next;
+        } catch {
+          cursor = n.else_next;
+        }
+        continue;
+      }
       case 'buttons':
       case 'list':
       case 'question':

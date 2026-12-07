@@ -13,6 +13,7 @@ import { buildServer } from '../src/server.js';
 import { handleEvent } from '../src/services/handle-events.js';
 import { flowSchema, inputFromMessage, newState, step, type BotFlow } from '../src/services/bot-engine.js';
 import { runChatbotsForMessage } from '../src/services/chatbots.js';
+import { apiCaller, isPrivateAddress } from '../src/services/bot-api.js';
 import type { AppContext } from '../src/context.js';
 
 const DB_URL = process.env.TEST_DATABASE_URL;
@@ -91,6 +92,38 @@ describe('chatbot engine', () => {
     let s = await step(flow, newState(), { kind: 'start' });
     s = await step(flow, s.state, { kind: 'choice', id: 'q', title: 'A question' });
     expect(s.actions).toEqual([{ kind: 'handover', department_id: null, reason: 'The AI agent is not switched on for this company' }]);
+  });
+
+  it('looks up data in the company system, labels the contact, and takes the else route on failure', async () => {
+    const f = flowSchema.parse({
+      start: 'q',
+      nodes: [
+        { id: 'q', type: 'question', x: 0, y: 0, data: { text: 'Policy?', variable: 'policy', validate: 'number' }, next: 'tag' },
+        { id: 'tag', type: 'label', x: 0, y: 0, data: { tag: 'claims' }, next: 'look' },
+        { id: 'look', type: 'api', x: 0, y: 0, data: { url: 'https://api.example.com/claims?policy={{policy}}', variable: 'claim' }, next: 'ok', else_next: 'fail' },
+        { id: 'ok', type: 'end', x: 0, y: 0, data: { text: 'Your claim is {{claim.status}}.' } },
+        { id: 'fail', type: 'handover', x: 0, y: 0, data: { text: 'We cannot look it up now.' } },
+      ],
+    });
+    let urlSeen = '';
+    const callApi = async (url: string) => ((urlSeen = url), { status: 'approved' });
+    let r = await step(f, newState(), { kind: 'start' });
+    r = await step(f, r.state, { kind: 'text', text: '42 ' }, { callApi });
+    expect(urlSeen).toBe('https://api.example.com/claims?policy=42');
+    expect(r.actions).toEqual([{ kind: 'label', tag: 'claims' }, expect.objectContaining({ preview: 'Your claim is approved.' })]);
+    r = await step(f, newState(), { kind: 'start' });
+    r = await step(f, r.state, { kind: 'text', text: '42' });
+    expect(r.state.status).toBe('handover');
+  });
+
+  it('refuses to call private addresses', async () => {
+    for (const ip of ['127.0.0.1', '10.1.2.3', '172.20.0.1', '192.168.1.1', '169.254.169.254', '100.64.0.1', '::1', 'fd00::1', '::ffff:10.0.0.1']) expect(isPrivateAddress(ip)).toBe(true);
+    expect(isPrivateAddress('8.8.8.8')).toBe(false);
+    const call = apiCaller({ conversationId: 'c', waId: 'w', resolve: async () => ['10.0.0.5'], fetchImpl: async () => new Response('{}') });
+    await expect(call('https://intranet.example/x', {})).rejects.toThrow('Address not allowed');
+    await expect(call('http://example.com/x', {})).rejects.toThrow();
+    const ok = apiCaller({ conversationId: 'c', waId: 'w', secret: 's', resolve: async () => ['93.184.216.34'], fetchImpl: async (_u, init) => new Response(JSON.stringify({ sig: (init!.headers as any)['X-Gateway-Signature'].slice(0, 2) })) });
+    expect(await ok('https://example.com/x', { a: 1 })).toEqual({ sig: 't=' });
   });
 
   it('checks office hours in the office time zone', async () => {
