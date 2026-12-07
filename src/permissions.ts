@@ -64,6 +64,9 @@ export const SCOPE_PERMISSION: Record<string, Permission | null> = {
   'broadcasts:approve': 'broadcasts.approve',
   'chatbots:read': null,
   'chatbots:write': 'chatbots.manage',
+  'billing:read': 'billing.view',
+  'billing:write': 'billing.view',
+  'reports:read': 'reports.view',
 };
 
 export function scopesFor(perms: Permission[]): string[] {

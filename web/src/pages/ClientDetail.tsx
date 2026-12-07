@@ -5,7 +5,7 @@ import { Card, Empty, ErrorNote, Field, Loading, OneTimeSecret, PageHeader, Stat
 import { t as tr } from '../i18n';
 
 interface Detail {
-  tenant: { id: string; name: string; status: string; monthly_fee_cents: number; per_message_fee_cents: string; currency: string; created_at: string; ai_agent?: boolean };
+  tenant: { id: string; name: string; status: string; monthly_fee_cents: number; per_message_fee_cents: string; currency: string; created_at: string; ai_agent?: boolean; plan_id: string | null; billing_mode: 'postpaid' | 'prepaid'; chatbot_addon: boolean; prepaid_balance: number };
   phone_numbers: { phone_number_id: string; display_phone: string | null; verified_name: string | null; is_default: boolean; created_at: string }[];
   users: { id: string; email: string; name: string; role: string; disabled_at: string | null; last_login_at: string | null }[];
   api_keys: { id: string; name: string; prefix: string; last_used_at: string | null; revoked_at: string | null; created_at: string }[];
@@ -54,6 +54,7 @@ export function ClientDetail({ id }: { id: string }) {
         <Onboarding id={t.id} numbers={data.phone_numbers} />
         <Settings tenant={t} onSaved={reload} />
       </div>
+      <ClientBilling tenant={t} onSaved={() => { reload(); void usage.reload(); }} />
       <Logins id={t.id} users={data.users} onChange={reload} />
       <Card title="API keys">
         {!data.api_keys.length ? <Empty>The client has not created API keys yet.</Empty> : (
@@ -95,28 +96,24 @@ function Onboarding({ id, numbers }: { id: string; numbers: Detail['phone_number
 }
 
 function Settings({ tenant, onSaved }: { tenant: Detail['tenant']; onSaved: () => void }) {
-  const [f, setF] = useState({ name: '', monthly: '', perMessage: '', status: 'active', ai: false });
+  const [f, setF] = useState({ name: '', status: 'active', ai: false });
   const [saved, setSaved] = useState(false);
   useEffect(() => {
-    setF({ name: tenant.name, monthly: (tenant.monthly_fee_cents / 100).toFixed(2), perMessage: String(Number(tenant.per_message_fee_cents) / 100), status: tenant.status, ai: !!tenant.ai_agent });
+    setF({ name: tenant.name, status: tenant.status, ai: !!tenant.ai_agent });
   }, [tenant]);
   const { busy, error, submit } = useSubmit(async () => {
     if (f.status === 'suspended' && tenant.status !== 'suspended' && !window.confirm('Suspend this client? Their API keys and logins stop working.')) return;
     await api(`/admin/tenants/${tenant.id}`, {
       method: 'PATCH',
-      body: { name: f.name, status: f.status, ai_agent: f.ai, monthly_fee_cents: Math.round(Number(f.monthly) * 100), per_message_fee_cents: Number(f.perMessage) * 100 },
+      body: { name: f.name, status: f.status, ai_agent: f.ai },
     });
     setSaved(true);
     onSaved();
   });
   return (
-    <Card title="Plan and status">
+    <Card title="Name and status">
       <form className="form" onSubmit={submit}>
         <Field label="Name"><input value={f.name} onChange={(e) => { setF({ ...f, name: e.target.value }); setSaved(false); }} required /></Field>
-        <div className="row">
-          <Field label={`Monthly fee (${tenant.currency})`}><input type="number" min="0" step="0.01" value={f.monthly} onChange={(e) => { setF({ ...f, monthly: e.target.value }); setSaved(false); }} /></Field>
-          <Field label="Per sent message"><input type="number" min="0" step="0.0001" value={f.perMessage} onChange={(e) => { setF({ ...f, perMessage: e.target.value }); setSaved(false); }} /></Field>
-        </div>
         <Field label="Status">
           <select value={f.status} onChange={(e) => { setF({ ...f, status: e.target.value }); setSaved(false); }}>
             <option value="active">Active</option>
@@ -161,6 +158,63 @@ function Logins({ id, users, onChange }: { id: string; users: Detail['users']; o
         <div className="field-end"><button className="btn btn-primary" disabled={add.busy}>Add owner login</button></div>
       </form>
       <ErrorNote error={add.error} />
+    </Card>
+  );
+}
+
+function ClientBilling({ tenant, onSaved }: { tenant: Detail['tenant']; onSaved: () => void }) {
+  const plans = useApi<{ data: { id: string; name: string; monthly_fee_cents: number; max_chatbots: number | null; chatbot_addon_cents: number; active: boolean }[] }>('/admin/plans');
+  const [f, setF] = useState({ plan: '', mode: 'postpaid', addon: false, adjust: '' });
+  const [saved, setSaved] = useState(false);
+  useEffect(() => setF({ plan: tenant.plan_id ?? '', mode: tenant.billing_mode, addon: tenant.chatbot_addon, adjust: '' }), [tenant]);
+  const plan = plans.data?.data.find((p) => p.id === f.plan);
+  const { busy, error, submit } = useSubmit(async () => {
+    const adjust = Number(f.adjust || 0);
+    if (adjust && !window.confirm(`${adjust > 0 ? 'Add' : 'Take off'} ${Math.abs(adjust).toLocaleString()} prepaid messages?`)) return;
+    await api(`/admin/tenants/${tenant.id}/billing`, {
+      method: 'PATCH',
+      body: { plan_id: f.plan || null, billing_mode: f.mode, chatbot_addon: f.addon, ...(adjust ? { prepaid_adjust: adjust } : {}) },
+    });
+    setSaved(true);
+    onSaved();
+  });
+  const ch = (p: Partial<typeof f>) => { setF({ ...f, ...p }); setSaved(false); };
+  return (
+    <Card title="Plan and billing">
+      <form className="form" onSubmit={submit}>
+        <div className="row align-start">
+          <Field label="Plan">
+            <select value={f.plan} onChange={(e) => ch({ plan: e.target.value })}>
+              <option value="">No plan (no invoices)</option>
+              {plans.data?.data.filter((p) => p.active || p.id === tenant.plan_id).map((p) => <option key={p.id} value={p.id}>{p.name} ({money(p.monthly_fee_cents)} a month)</option>)}
+            </select>
+          </Field>
+          <Field label="Pays" hint={f.mode === 'prepaid' ? 'Sending stops when the bundle is used up.' : 'One invoice after each month.'}>
+            <select value={f.mode} onChange={(e) => ch({ mode: e.target.value })}>
+              <option value="postpaid">Monthly afterwards</option>
+              <option value="prepaid">In advance (bundles)</option>
+            </select>
+          </Field>
+        </div>
+        {plan && plan.max_chatbots === 0 && (
+          <label className="check">
+            <input type="checkbox" checked={f.addon} onChange={(e) => ch({ addon: e.target.checked })} />
+            <span><strong>Chatbot builder add-on</strong><span className="muted small"> {money(plan.chatbot_addon_cents)} a month</span></span>
+          </label>
+        )}
+        {f.mode === 'prepaid' && (
+          <div className="row align-start">
+            <Field label="Prepaid messages left"><input value={tenant.prepaid_balance.toLocaleString()} readOnly /></Field>
+            <Field label="Correct the balance" hint="Plus to add, minus to take off. Bundles paid for are added from Invoices."><input type="number" step="1" value={f.adjust} onChange={(e) => ch({ adjust: e.target.value })} placeholder="0" /></Field>
+          </div>
+        )}
+        <ErrorNote error={error} />
+        {saved && <p className="note note-ok" role="status">Saved.</p>}
+        <div className="row-actions">
+          <button className="btn btn-primary" disabled={busy}>Save</button>
+          <a className="btn btn-ghost" href={`#/invoices`}>Invoices</a>
+        </div>
+      </form>
     </Card>
   );
 }

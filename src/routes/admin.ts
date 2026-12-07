@@ -7,6 +7,7 @@ import { audit } from '../db.js';
 import { generateApiKey } from '../lib/crypto.js';
 import { connectWhatsApp, createOnboardingToken } from '../services/onboarding.js';
 import { usageReport } from './account.js';
+import { buildMonthlyInvoices } from '../services/billing.js';
 import { createUser, DuplicateEmailError, newUserSchema } from '../services/users.js';
 
 const uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
@@ -22,6 +23,8 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext) {
         monthly_fee_cents: z.number().int().min(0).default(0),
         per_message_fee_cents: z.number().min(0).default(0),
         currency: z.string().length(3).default('USD'),
+        plan_id: uuid.optional(),
+        billing_mode: z.enum(['postpaid', 'prepaid']).default('postpaid'),
         first_office: z
           .object({ name: z.string().min(1).max(100), country_code: z.string().regex(/^[A-Z]{2}$/), languages: z.array(z.enum(['nl', 'en', 'pap', 'es'])).min(1) })
           .optional(),
@@ -30,8 +33,8 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext) {
     if (!parsed.success) return reply.code(400).send({ error: 'invalid_request', issues: parsed.error.issues });
     const b = parsed.data;
     const { rows } = await ctx.db.query(
-      'INSERT INTO tenants (name, monthly_fee_cents, per_message_fee_cents, currency) VALUES ($1, $2, $3, $4) RETURNING *',
-      [b.name, b.monthly_fee_cents, b.per_message_fee_cents, b.currency.toUpperCase()],
+      'INSERT INTO tenants (name, monthly_fee_cents, per_message_fee_cents, currency, plan_id, billing_mode) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *',
+      [b.name, b.monthly_fee_cents, b.per_message_fee_cents, b.currency.toUpperCase(), b.plan_id ?? null, b.billing_mode],
     );
     await ctx.db.query('INSERT INTO offices (tenant_id, name, country_code, languages) VALUES ($1, $2, $3, $4)', [
       rows[0].id,
@@ -112,17 +115,19 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext) {
   app.get('/admin/overview', async () => {
     const month = new Date().toISOString().slice(0, 7);
     const { rows } = await ctx.db.query(
-      `SELECT t.id, t.name, t.status, t.monthly_fee_cents, t.per_message_fee_cents, t.currency,
+      `SELECT t.id, t.name, t.status, t.monthly_fee_cents, t.per_message_fee_cents, t.currency, t.billing_mode, t.prepaid_balance, p.name AS plan_name,
               (SELECT count(*) FROM phone_numbers p WHERE p.tenant_id = t.id)::int AS phone_numbers,
               COALESCE((SELECT count FROM usage_counters u WHERE u.tenant_id = t.id AND u.month = $1 AND u.metric = 'sent'), 0)::int AS sent,
               COALESCE((SELECT count FROM usage_counters u WHERE u.tenant_id = t.id AND u.month = $1 AND u.metric = 'inbound'), 0)::int AS inbound
-         FROM tenants t ORDER BY t.name`,
+         FROM tenants t LEFT JOIN plans p ON p.id = t.plan_id ORDER BY t.name`,
       [`${month}-01`],
     );
-    const revenue = rows.reduce(
-      (sum: number, t: any) => sum + (t.status === 'active' ? t.monthly_fee_cents + Math.round(t.sent * Number(t.per_message_fee_cents)) : 0),
-      0,
-    );
+    // Fees so far: what the plan's invoice for this month would be today; older clients without a plan keep their own fees.
+    for (const t of rows) {
+      const inv = await buildMonthlyInvoices(ctx.db, t.id, month);
+      t.fees_cents = inv.length ? inv.reduce((a, i) => a + i.total_cents, 0) : t.monthly_fee_cents + Math.round(t.sent * Number(t.per_message_fee_cents));
+    }
+    const revenue = rows.reduce((sum: number, t: any) => sum + (t.status === 'active' ? t.fees_cents : 0), 0);
     return { month, tenants: rows, estimated_revenue_cents: revenue };
   });
 

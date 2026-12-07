@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { hasCredit } from '../services/billing.js';
 import { z } from 'zod';
 import type { AppContext } from '../context.js';
 import { requireTenant } from '../auth.js';
@@ -167,6 +168,13 @@ export async function broadcastRoutes(app: FastifyInstance, ctx: AppContext) {
     const b = await load(req, reply, id);
     if (!b) return;
     if (!from.includes(b.status)) return reply.code(409).send({ error: 'wrong_status', status: b.status });
+    if (to === 'approved' || to === 'sending') {
+      const c = await broadcastCounts(db, b.id);
+      const left = c.pending ?? 0;
+      if (!(await hasCredit(db, req.tenantId!, Math.max(1, left)))) {
+        return reply.code(402).send({ error: 'no_credit', message: `This broadcast needs ${left} messages; your prepaid balance is too low. Ask for a bundle under Billing.` });
+      }
+    }
     await db.query(
       `UPDATE broadcasts SET status = $2,
           approved_by = CASE WHEN $2 = 'approved' AND approved_by IS NULL THEN $3 ELSE approved_by END,

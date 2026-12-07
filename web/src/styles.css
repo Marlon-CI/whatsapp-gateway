@@ -379,3 +379,45 @@ tr.off td { opacity: 0.55; }
 .wa-form { display: grid; gap: 2px; margin-top: 4px; font-size: 0.82rem; }
 .wa-form dt { color: var(--text-2); font-size: 0.75rem; }
 .wa-form dd { margin: 0 0 2px; }
+
+/* Phase 5: billing, reports, invoices */
+.meters { display: grid; gap: 14px; }
+.meter-top { display: flex; justify-content: space-between; gap: 12px; font-size: 0.9rem; margin-bottom: 6px; }
+.meter-top .num { font-variant-numeric: tabular-nums; color: var(--text-2); }
+.meter-bar { height: 8px; background: var(--bg); border-radius: 999px; overflow: hidden; }
+.meter-bar span { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
+.meter-warn .meter-bar span { background: var(--brand-orange); }
+.meter-over .meter-bar span { background: var(--danger); }
+.meter-over .meter-top .num { color: var(--danger); font-weight: 600; }
+.bundle-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; }
+.bundle { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; display: grid; gap: 2px; cursor: pointer; background: var(--surface); }
+.bundle strong { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.bundle .num { color: var(--text-2); font-variant-numeric: tabular-nums; }
+.bundle.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-soft); }
+.bundle:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.funnel-row.funnel-wide { grid-template-columns: minmax(140px, 1.4fr) 2fr 70px; }
+.num { font-variant-numeric: tabular-nums; }
+.plan-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 18px; align-items: start; }
+.plan-price { font-weight: 700; font-size: 1.2rem; }
+.form.compact { gap: 10px; }
+.input-price { width: 110px; text-align: right; }
+.invoice { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 40px 44px; display: grid; gap: 28px; max-width: 860px; }
+.invoice-head { display: flex; justify-content: space-between; gap: 24px; align-items: flex-start; }
+.invoice-head h1 { margin: 0; font-size: 1.8rem; }
+.invoice-logo { width: 190px; height: auto; }
+.invoice-no { font-weight: 700; font-size: 1.05rem; margin: 4px 0 8px; font-variant-numeric: tabular-nums; }
+.invoice-meta { display: flex; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+.invoice-meta > div { display: grid; gap: 2px; }
+.invoice-meta .pre { white-space: pre-line; }
+.invoice-lines tfoot th { font-size: 1.05rem; border-top: 2px solid var(--text); padding-top: 10px; }
+@media print {
+  .sidebar, .no-print, .act-banner { display: none !important; }
+  .shell { display: block; }
+  .main { padding: 0; max-width: none; }
+  body { background: #fff; }
+  .invoice { border: 0; padding: 0; max-width: none; }
+}
+.align-start { align-items: start; }
+.invoice-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.form.compact .row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: start; }
+.form .row.align-start { align-items: start; }

@@ -88,10 +88,10 @@ Forwarded events: `message.received`, `message.status`, `message.failed`, `accou
 
 ## Roadmap
 
-- Invoices export and password reset by email
+- Password reset by email; send invoices by email
 - Shared support inbox with agents and assignment
 - Broadcast campaigns with opt-in records and opt-out handling
-- Per-number send rate limits based on each number's Meta throughput, invoices export, data-retention settings
+- Per-number send rate limits based on each number's Meta throughput, data-retention settings
 
 ## Shared inbox
 
@@ -120,3 +120,18 @@ A bot starts on a customer's message when nobody has the chat and no bot ran on 
 The AI agent is an add-on the Lucelence admin switches on per company (client page). It uses Claude (`claude-opus-5-5`, low effort, with Anthropic's server-side refusal fallback) and answers only from the step's instructions and knowledge, in the customer's language. It hands over for account questions, when the customer asks for a person, after the set number of answers, or when it cannot answer. Each answer is counted as `ai_answers` in usage for billing. Meta does not allow general-purpose AI chat on WhatsApp, so keep the knowledge on the company's own business. Set `ANTHROPIC_API_KEY` in `.env`.
 
 API: `GET/POST /v1/chatbots`, `GET/PUT/DELETE /v1/chatbots/:id`, `POST /v1/chatbots/:id/simulate`, `GET /v1/whatsapp-flows`.
+
+## Plans, bundles and invoices
+
+Prices live in three plans (Starter, Business, Enterprise) that the Lucelence admin edits under **Plans**: monthly fee, messages included, price per extra message, chatbots (with a paid add-on on Starter), offices in more countries, extra office, numbers included, extra number and price per AI answer. Each client gets a plan and a way to pay on its client page:
+
+- **Monthly afterwards (postpaid).** On the 1st of each month at 06:00 Suriname time the worker makes draft invoices for the month before: one for the group, plus one for each office set to "own invoice". Included messages are shared by the group offices; an office with its own invoice pays the extra-office fee and each of its messages at the plan's rate. The admin checks the drafts under **Invoices**, marks them sent (due in 14 days) and later paid, or voids one. Drafts for a past month can also be made by hand.
+- **In advance (prepaid).** The company asks for a bundle (1,000 to 25,000 messages at the plan's rate) on its Billing page. After payment the admin approves it: the messages are added and a paid bundle invoice is made. Each month the plan's included messages are used first, then the bundle. Sending, broadcasts and replies stop with "no credit" (HTTP 402) when the bundle is used up; a running broadcast pauses. The monthly invoice then only has the plan fee and add-ons; messages above the included amount were paid through bundles.
+
+Plan limits: a plan without "offices in more countries" has one office, and switching on more chatbots than the plan allows is refused (HTTP 409 `plan_limit`). Invoices are in US dollars and print (or save as PDF) from the browser. WhatsApp's own conversation charges stay with Meta.
+
+## Reports
+
+**Reports** (permission "View reports") shows any period with an office filter: sent, delivered, read, failed and received per day; where sent messages came from (API, broadcasts, chatbots, inbox, WhatsApp Business app); delivery and Meta price categories; inbox conversations per department with the share answered and the median time to the first reply; chatbot chats solved by the bot or handed to a colleague. "Download CSV" gives the numbers per day. An office user only sees their own office.
+
+API: `GET /v1/billing`, `PATCH /v1/billing`, `GET /v1/invoices[/:id]`, `POST /v1/credit-requests`, `GET /v1/reports?from&to&office_id`, `GET /v1/reports/messages.csv`. Admin: `GET /admin/plans`, `PUT /admin/plans/:id`, `PATCH /admin/tenants/:id/billing`, `GET /admin/credit-requests`, `POST /admin/credit-requests/:id/approve|reject`, `GET /admin/invoices[/:id]`, `POST /admin/invoices/generate`, `PATCH /admin/invoices/:id`.

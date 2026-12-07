@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { money } from '../api';
 import { useApi } from '../hooks';
 import { Card, Empty, ErrorNote, Loading, PageHeader, Stat } from '../ui';
@@ -11,7 +12,7 @@ interface OverviewData {
   usage: {
     month: string;
     metrics: Record<string, number>;
-    gateway_fees: { currency: string; monthly_fee_cents: number; message_fees_cents: number; total_cents: number; per_message_fee_cents: number };
+    gateway_fees: { currency: string; monthly_fee_cents: number; message_fees_cents: number; total_cents: number; per_message_fee_cents: number; lines?: { description: string; amount_cents: number }[] };
   };
 }
 
@@ -53,11 +54,18 @@ export function Overview() {
           )}
         </Card>
         <Card title="This month's bill">
+          {fees.lines ? (
+            <dl className="kv">
+              {fees.lines.map((l, i) => <Fragment key={i}><dt>{l.description}</dt><dd>{money(l.amount_cents, fees.currency)}</dd></Fragment>)}
+              <dt><strong>{t('Total so far')}</strong></dt><dd><strong>{money(fees.total_cents, fees.currency)}</strong></dd>
+            </dl>
+          ) : (
           <dl className="kv">
             <dt>Monthly fee</dt><dd>{money(fees.monthly_fee_cents, fees.currency)}</dd>
             <dt>Message fees ({(m.sent ?? 0).toLocaleString()} × {money(fees.per_message_fee_cents, fees.currency)})</dt><dd>{money(fees.message_fees_cents, fees.currency)}</dd>
             <dt><strong>Total so far</strong></dt><dd><strong>{money(fees.total_cents, fees.currency)}</strong></dd>
           </dl>
+          )}
           <p className="muted small">
             WhatsApp's own message charges are billed to you by Meta.
             {metaBillable.length > 0 && <> Meta-billable so far: {metaBillable.map(([k, v]) => `${v} ${k.split(':')[1]}`).join(', ')}.</>}

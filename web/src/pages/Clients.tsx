@@ -11,6 +11,10 @@ interface Row {
   monthly_fee_cents: number;
   per_message_fee_cents: string;
   currency: string;
+  plan_name: string | null;
+  billing_mode: 'postpaid' | 'prepaid';
+  prepaid_balance: number;
+  fees_cents: number;
   phone_numbers: number;
   sent: number;
   inbound: number;
@@ -29,23 +33,24 @@ export function Clients() {
           <Stat label="Active clients" value={active.length} />
           <Stat label="Connected numbers" value={data.tenants.reduce((s, t) => s + t.phone_numbers, 0)} />
           <Stat label="Messages sent this month" value={data.tenants.reduce((s, t) => s + t.sent, 0).toLocaleString()} />
-          <Stat label="Expected fees this month" value={money(data.estimated_revenue_cents)} hint="Monthly fees plus per-message fees so far" />
+          <Stat label="Expected fees this month" value={money(data.estimated_revenue_cents)} hint="What this month's invoices would be today" />
         </div>
       )}
       <Card>
         <ErrorNote error={error} />
         {loading && !data ? <Loading /> : !data?.tenants.length ? <Empty>No clients yet. Create the first one.</Empty> : (
           <table className="table clickable">
-            <thead><tr><th>Client</th><th>Status</th><th className="right">Numbers</th><th className="right">Sent</th><th className="right">Received</th><th className="right">Fees so far</th></tr></thead>
+            <thead><tr><th>Client</th><th>Status</th><th>Plan</th><th className="right">Numbers</th><th className="right">Sent</th><th className="right">Received</th><th className="right">Fees so far</th></tr></thead>
             <tbody>
               {data.tenants.map((t) => (
                 <tr key={t.id} onClick={() => (window.location.hash = `#/clients/${t.id}`)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && (window.location.hash = `#/clients/${t.id}`)}>
                   <td><strong>{t.name}</strong></td>
                   <td><StatusBadge status={t.status} /></td>
+                  <td>{t.plan_name ?? <span className="muted">none</span>}{t.billing_mode === 'prepaid' && <span className="muted small"> · prepaid, {t.prepaid_balance.toLocaleString()} left</span>}</td>
                   <td className="right">{t.phone_numbers}</td>
                   <td className="right">{t.sent.toLocaleString()}</td>
                   <td className="right">{t.inbound.toLocaleString()}</td>
-                  <td className="right">{money(t.monthly_fee_cents + Math.round(t.sent * Number(t.per_message_fee_cents)), t.currency)}</td>
+                  <td className="right">{money(t.fees_cents, t.currency)}</td>
                 </tr>
               ))}
             </tbody>
@@ -57,15 +62,16 @@ export function Clients() {
 }
 
 function NewClient({ onClose, onDone }: { onClose: () => void; onDone: (id: string) => void }) {
-  const [f, setF] = useState({ name: '', monthly: '', perMessage: '', currency: 'USD' });
+  const plans = useApi<{ data: { id: string; name: string; monthly_fee_cents: number; active: boolean }[] }>('/admin/plans');
+  const [f, setF] = useState({ name: '', plan: '', mode: 'postpaid', currency: 'USD' });
   const { busy, error, submit } = useSubmit(async () => {
     const t = await api<{ id: string }>('/admin/tenants', {
       method: 'POST',
       body: {
         name: f.name,
         currency: f.currency,
-        monthly_fee_cents: Math.round(Number(f.monthly || 0) * 100),
-        per_message_fee_cents: Number(f.perMessage || 0) * 100,
+        billing_mode: f.mode,
+        ...(f.plan ? { plan_id: f.plan } : {}),
       },
     });
     onDone(t.id);
@@ -74,9 +80,19 @@ function NewClient({ onClose, onDone }: { onClose: () => void; onDone: (id: stri
     <Card title="New client" action={<button className="btn btn-ghost btn-small" onClick={onClose}>Cancel</button>}>
       <form className="row" onSubmit={submit}>
         <Field label="Name"><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required /></Field>
-        <Field label="Monthly fee"><input type="number" min="0" step="0.01" value={f.monthly} onChange={(e) => setF({ ...f, monthly: e.target.value })} placeholder="100.00" /></Field>
-        <Field label="Fee per sent message"><input type="number" min="0" step="0.0001" value={f.perMessage} onChange={(e) => setF({ ...f, perMessage: e.target.value })} placeholder="0.01" /></Field>
-        <Field label="Currency"><select value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value })}><option>USD</option><option>EUR</option><option>SRD</option></select></Field>
+        <Field label="Plan">
+          <select value={f.plan} onChange={(e) => setF({ ...f, plan: e.target.value })} required>
+            <option value="">Choose…</option>
+            {plans.data?.data.filter((p) => p.active).map((p) => <option key={p.id} value={p.id}>{p.name} ({money(p.monthly_fee_cents)})</option>)}
+          </select>
+        </Field>
+        <Field label="Pays">
+          <select value={f.mode} onChange={(e) => setF({ ...f, mode: e.target.value })}>
+            <option value="postpaid">Monthly afterwards</option>
+            <option value="prepaid">In advance (bundles)</option>
+          </select>
+        </Field>
+        <Field label="Currency"><select value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value })}><option>USD</option></select></Field>
         <div className="field-end"><button className="btn btn-primary" disabled={busy}>Create</button></div>
       </form>
       <ErrorNote error={error} />

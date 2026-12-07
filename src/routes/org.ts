@@ -57,6 +57,11 @@ export async function orgRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.post('/v1/offices', { preHandler: requireTenant(db, 'offices:manage') }, async (req, reply) => {
     if (officeScope(req)) return reply.code(403).send({ error: 'group_admin_only' });
+    const plan = (await db.query<{ name: string; multi_country: boolean }>('SELECT p.name, p.multi_country FROM tenants t JOIN plans p ON p.id = t.plan_id WHERE t.id = $1', [req.tenantId])).rows[0];
+    if (plan && !plan.multi_country) {
+      const n = (await db.query<{ n: number }>('SELECT count(*)::int AS n FROM offices WHERE tenant_id = $1', [req.tenantId])).rows[0]!.n;
+      if (n >= 1) return reply.code(409).send({ error: 'plan_limit', message: `More offices need the Enterprise plan. Your plan is ${plan.name}.` });
+    }
     const parsed = officeSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'invalid_request', issues: parsed.error.issues });
     const o = parsed.data;

@@ -5,6 +5,7 @@ import { GraphClient } from './lib/graph.js';
 import { Queue } from 'bullmq';
 import { BOT_QUEUE, BROADCAST_QUEUE, createQueues, createRedis, DELIVERY_QUEUE, SEND_QUEUE, type BotJob, type DeliveryJob, type SendJob } from './queues.js';
 import { runChatbotsForMessage } from './services/chatbots.js';
+import { generateMonthlyInvoices } from './services/billing.js';
 import { broadcastTick, smsShoutSender } from './services/broadcasts.js';
 import { processSend } from './workers/send.js';
 import { processDelivery } from './workers/deliver.js';
@@ -31,8 +32,20 @@ const deliverer = new Worker<DeliveryJob>(DELIVERY_QUEUE, (job) => processDelive
 // Broadcasts go out in batches every 30 seconds; one scheduler job, whichever worker picks it up.
 const tickQueue = new Queue(BROADCAST_QUEUE, { connection });
 await tickQueue.upsertJobScheduler('broadcast-tick', { every: 30_000 }, { name: 'tick', opts: { removeOnComplete: 100, removeOnFail: 100 } });
+// Draft invoices for last month on the 1st at 06:00 Suriname time; the Lucelence admin checks and sends them.
+await tickQueue.upsertJobScheduler('monthly-invoices', { pattern: '0 6 1 * *', tz: 'America/Paramaribo' }, { name: 'invoices', opts: { removeOnComplete: 24, removeOnFail: 24 } });
 const sendSms = smsShoutSender(config);
-const ticker = new Worker(BROADCAST_QUEUE, async () => broadcastTick(ctx, { sendSms }), { connection, concurrency: 1 });
+const ticker = new Worker(
+  BROADCAST_QUEUE,
+  async (job) => {
+    if (job.name === 'invoices') {
+      const d = new Date();
+      return generateMonthlyInvoices(db, new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 1)).toISOString().slice(0, 7));
+    }
+    return broadcastTick(ctx, { sendSms });
+  },
+  { connection, concurrency: 1 },
+);
 
 for (const w of [sender, deliverer, ticker, botRunner]) {
   w.on('failed', (job, err) => console.warn(`[${w.name}] job ${job?.id} failed: ${err.message}`));
