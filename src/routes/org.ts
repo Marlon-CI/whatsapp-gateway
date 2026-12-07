@@ -45,7 +45,7 @@ export async function orgRoutes(app: FastifyInstance, ctx: AppContext) {
       `SELECT o.id, o.name, o.country_code, o.languages, o.billing, o.created_at,
               (SELECT count(*) FROM departments d WHERE d.office_id = o.id)::int AS departments,
               (SELECT count(*) FROM users u WHERE u.office_id = o.id AND u.disabled_at IS NULL)::int AS users,
-              (SELECT coalesce(json_agg(json_build_object('phone_number_id', p.phone_number_id, 'display_phone', p.display_phone, 'verified_name', p.verified_name)), '[]')
+              (SELECT coalesce(json_agg(json_build_object('phone_number_id', p.phone_number_id, 'display_phone', p.display_phone, 'verified_name', p.verified_name, 'coexistence', p.coexistence, 'default_department_id', p.default_department_id)), '[]')
                  FROM phone_numbers p WHERE p.office_id = o.id) AS phone_numbers,
               (SELECT count(*) FROM messages m JOIN phone_numbers p ON p.phone_number_id = m.phone_number_id
                 WHERE p.office_id = o.id AND m.direction = 'outbound' AND m.created_at >= date_trunc('month', now()))::int AS sent_this_month

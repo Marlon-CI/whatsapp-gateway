@@ -13,7 +13,7 @@ interface Office {
   departments: number;
   users: number;
   sent_this_month: number;
-  phone_numbers: { phone_number_id: string; display_phone: string | null; verified_name: string | null }[];
+  phone_numbers: { phone_number_id: string; display_phone: string | null; verified_name: string | null; coexistence: boolean; default_department_id: string | null }[];
 }
 
 const LANG_NAME: Record<string, string> = { nl: 'Nederlands', en: 'English', pap: 'Papiamentu', es: 'Español' };
@@ -25,6 +25,17 @@ const COUNTRIES: [string, string][] = [
 export function Offices({ me }: { me: Me }) {
   const { data, error, loading, reload } = useApi<{ data: Office[] }>('/v1/offices');
   const [adding, setAdding] = useState(false);
+  const depts = useApi<{ data: { id: string; name: string; office_id: string }[] }>('/v1/departments');
+  const [numError, setNumError] = useState<string | null>(null);
+  const setNumber = async (id: string, body: Record<string, unknown>) => {
+    try {
+      await api(`/v1/phone-numbers/${encodeURIComponent(id)}`, { method: 'PATCH', body });
+      setNumError(null);
+      void reload();
+    } catch (e) {
+      setNumError((e as Error).message);
+    }
+  };
   const group = !me.user.office_id;
   return (
     <>
@@ -33,7 +44,7 @@ export function Offices({ me }: { me: Me }) {
         sub={t('One company, one login, one Meta business portfolio. Each country office has its own WhatsApp number, departments, users and templates in its own language.')}
         action={group && <button className="btn btn-primary" onClick={() => setAdding(true)}>{t('Add office')}</button>}
       />
-      <ErrorNote error={error} />
+      <ErrorNote error={error ?? numError} />
       {adding && <OfficeForm onDone={() => { setAdding(false); void reload(); }} onCancel={() => setAdding(false)} />}
       {loading && !data ? <Loading /> : (
         <div className="tiles">
@@ -57,6 +68,22 @@ export function Offices({ me }: { me: Me }) {
                 <dt>{t('ChatShout invoice')}</dt>
                 <dd>{o.billing === 'group' ? t('Group invoice') : t('Own invoice')}</dd>
               </dl>
+              {o.phone_numbers.map((p) => (
+                <div className="number-settings" key={p.phone_number_id}>
+                  <strong>{p.display_phone ?? p.phone_number_id}</strong>
+                  <label>
+                    {t('New chats go to')}
+                    <select value={p.default_department_id ?? ''} onChange={(e) => setNumber(p.phone_number_id, { default_department_id: e.target.value || null })}>
+                      <option value="">{t('No department')}</option>
+                      {depts.data?.data.filter((d) => d.office_id === o.id).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                    </select>
+                  </label>
+                  <label className="check">
+                    <input type="checkbox" checked={p.coexistence} onChange={(e) => setNumber(p.phone_number_id, { coexistence: e.target.checked })} />
+                    {t('Also used in the WhatsApp Business app on a phone (coexistence)')}
+                  </label>
+                </div>
+              ))}
               {group && data.data.length > 1 && !o.phone_numbers.length && (
                 <div>
                   <button

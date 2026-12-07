@@ -213,3 +213,68 @@ td > .badge:first-child { margin-left: 0; }
   .bar.s2 { fill: CanvasText; }
   .bar.s1 { fill: Highlight; }
 }
+
+/* Shared inbox */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.main.main-full { max-width: none; padding: 0; height: 100vh; display: block; }
+.inbox { display: grid; grid-template-columns: 340px minmax(0, 1fr) 280px; height: 100vh; }
+.inbox-list { border-right: 1px solid var(--border); background: var(--surface); display: flex; flex-direction: column; min-height: 0; }
+.inbox-list-head { padding: 20px 16px 12px; display: grid; gap: 12px; border-bottom: 1px solid var(--border); }
+.seg { display: flex; background: var(--bg); border-radius: 10px; padding: 3px; }
+.seg button { flex: 1; border: 0; background: none; font: inherit; font-size: 0.88rem; padding: 6px 8px; border-radius: 8px; cursor: pointer; color: var(--text-2); }
+.seg button.on { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px #0002; }
+.seg .count { margin-left: 6px; background: var(--accent); color: #fff; border-radius: 999px; padding: 0 7px; font-size: 0.75rem; }
+.inbox-filters { display: grid; grid-template-columns: 1fr 120px; gap: 8px; }
+.inbox-filters input, .inbox-filters select { padding: 7px 10px; font-size: 0.9rem; }
+.conv-list { list-style: none; margin: 0; padding: 0; overflow: auto; flex: 1; }
+.conv { display: grid; grid-template-columns: 40px 1fr auto; gap: 10px; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--border); background: none; padding: 12px 16px; font: inherit; cursor: pointer; color: var(--text); }
+.conv:hover { background: #f8faf9; }
+.conv.active { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+.conv.unread strong { font-weight: 800; }
+.avatar-c { width: 40px; height: 40px; border-radius: 50%; background: linear-gradient(135deg, var(--brand-orange), var(--brand-teal)); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 0.85rem; }
+.conv-main { display: grid; gap: 2px; min-width: 0; }
+.conv-top { display: flex; justify-content: space-between; gap: 8px; }
+.conv-top strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conv-time { font-size: 0.78rem; color: var(--text-2); white-space: nowrap; }
+.conv-preview { font-size: 0.88rem; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conv-meta { display: flex; gap: 6px; align-items: center; font-size: 0.76rem; flex-wrap: wrap; }
+.chip-s { display: inline-block; background: var(--bg); border: 1px solid var(--border); border-radius: 999px; padding: 0 8px; font-size: 0.76rem; margin-right: 4px; }
+.chip-warn { background: var(--warn-soft); border-color: #f1dca0; color: var(--warn); }
+.badge-unread { align-self: center; background: var(--accent); color: #fff; border-radius: 999px; min-width: 22px; height: 22px; display: grid; place-items: center; font-size: 0.75rem; font-weight: 700; padding: 0 6px; }
+.inbox-empty { grid-column: 2 / 4; display: grid; place-items: center; text-align: center; padding: 40px; }
+.inbox-empty > div { max-width: 420px; }
+.thread { display: flex; flex-direction: column; min-height: 0; background: #efeae2; }
+.thread-head { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: var(--surface); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.thread-who { display: grid; flex: 1; min-width: 140px; }
+.thread-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.thread-actions select { width: auto; padding: 6px 10px; font-size: 0.88rem; }
+.thread-body { flex: 1; overflow: auto; padding: 20px 24px; display: flex; flex-direction: column; gap: 6px; }
+.bubble-row { display: flex; }
+.bubble-row.outbound { justify-content: flex-end; }
+.bubble { max-width: 68%; padding: 8px 12px 6px; border-radius: 12px; background: #fff; box-shadow: 0 1px 1px #0001; white-space: pre-wrap; overflow-wrap: anywhere; }
+.bubble.outbound { background: #d9fdd3; }
+.bubble.failed { background: var(--danger-soft); }
+.bubble-meta { display: flex; gap: 8px; justify-content: flex-end; font-size: 0.72rem; color: var(--text-2); margin-top: 2px; }
+.tick.read { color: #1a8cd8; }
+.tick.failed { color: var(--danger); font-weight: 700; }
+.tag-tpl { display: inline-block; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--accent); margin-bottom: 2px; }
+.composer { background: var(--surface); border-top: 1px solid var(--border); padding: 10px 16px 14px; display: grid; gap: 8px; position: relative; }
+.composer-row { display: flex; gap: 8px; align-items: flex-end; }
+.composer-row textarea { flex: 1; }
+.composer-row select, .composer-row input { flex: 1; }
+.window-note { font-size: 0.8rem; padding: 4px 10px; border-radius: 8px; }
+.window-note.ok { background: var(--ok-soft); color: var(--ok); }
+.window-note.warn { background: var(--warn-soft); color: var(--warn); }
+.suggest { list-style: none; margin: 0; padding: 4px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); box-shadow: 0 6px 20px #0002; }
+.suggest button { width: 100%; text-align: left; border: 0; background: none; padding: 6px 8px; font: inherit; font-size: 0.88rem; border-radius: 6px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.suggest button:hover { background: var(--accent-soft); }
+.thread-side { background: var(--surface); border-left: 1px solid var(--border); padding: 20px 16px; overflow: auto; display: grid; gap: 10px; align-content: start; }
+.thread-side h2 { font-size: 1rem; margin: 6px 0 0; }
+.thread-side form { display: grid; gap: 6px; }
+.notes { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.notes li { background: var(--warn-soft); border-radius: 10px; padding: 8px 10px; }
+.notes p { margin: 0 0 2px; white-space: pre-wrap; }
+.number-settings { border-top: 1px solid var(--border); padding-top: 10px; margin-top: 4px; display: grid; gap: 6px; font-size: 0.9rem; }
+.number-settings label:not(.check) { display: grid; gap: 4px; }
+@media (max-width: 1100px) { .inbox { grid-template-columns: 300px 1fr; } .thread-side { display: none; } }

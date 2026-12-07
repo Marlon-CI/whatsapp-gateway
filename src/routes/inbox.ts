@@ -41,8 +41,8 @@ export async function inboxRoutes(app: FastifyInstance, ctx: AppContext) {
   async function findVisible(req: FastifyRequest, id: string) {
     if (!uuid.safeParse(id).success) return null;
     const { rows } = await db.query(
-      `SELECT c.*, ct.wa_id, ct.name AS contact_name, ct.tags, ct.id AS contact_id
-         FROM conversations c JOIN contacts ct ON ct.id = c.contact_id
+      `SELECT c.*, ct.wa_id, ct.name AS contact_name, ct.tags, ct.id AS contact_id, o.name AS office_name, o.country_code
+         FROM conversations c JOIN contacts ct ON ct.id = c.contact_id LEFT JOIN offices o ON o.id = c.office_id
         WHERE ${VISIBLE} AND c.id = $5`,
       [...visibility(req), id],
     );

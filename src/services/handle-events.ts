@@ -31,10 +31,10 @@ export async function handleEvent(ctx: AppContext, ev: GatewayEvent, log: { warn
       tenantId, phoneNumberId: ev.phoneNumberId, waId: to, direction: 'outbound', preview: previewOf(ev.messageType, ev.message), at,
     });
     const ins = await db.query<{ id: string }>(
-      `INSERT INTO messages (tenant_id, phone_number_id, direction, wa_message_id, contact_wa_id, type, payload, status, conversation_id, source)
-       VALUES ($1, $2, 'outbound', $3, $4, $5, $6, 'sent', $7, 'app')
+      `INSERT INTO messages (tenant_id, phone_number_id, direction, wa_message_id, contact_wa_id, type, payload, status, conversation_id, source, created_at)
+       VALUES ($1, $2, 'outbound', $3, $4, $5, $6, 'sent', $7, 'app', $8)
        ON CONFLICT (wa_message_id) DO NOTHING RETURNING id`,
-      [tenantId, ev.phoneNumberId, ev.waMessageId, to, ev.messageType, ev.message, conversationId],
+      [tenantId, ev.phoneNumberId, ev.waMessageId, to, ev.messageType, ev.message, conversationId, at > new Date() ? new Date() : at],
     );
     if (ins.rowCount) {
       await forwardToTenant(db, queues, tenantId, 'message.echo', { id: ins.rows[0]!.id, phone_number_id: ev.phoneNumberId, to, type: ev.messageType, timestamp: ev.timestamp, message: ev.message });
@@ -50,10 +50,10 @@ export async function handleEvent(ctx: AppContext, ev: GatewayEvent, log: { warn
       preview: previewOf(ev.messageType, ev.message), at: new Date(Number(ev.timestamp) * 1000 || Date.now()),
     });
     const ins = await db.query<{ id: string }>(
-      `INSERT INTO messages (tenant_id, phone_number_id, direction, wa_message_id, contact_wa_id, type, payload, status, conversation_id, source)
-       VALUES ($1, $2, 'inbound', $3, $4, $5, $6, 'received', $7, 'customer')
+      `INSERT INTO messages (tenant_id, phone_number_id, direction, wa_message_id, contact_wa_id, type, payload, status, conversation_id, source, created_at)
+       VALUES ($1, $2, 'inbound', $3, $4, $5, $6, 'received', $7, 'customer', LEAST(now(), COALESCE(to_timestamp($8::bigint), now())))
        ON CONFLICT (wa_message_id) DO NOTHING RETURNING id`,
-      [tenantId, ev.phoneNumberId, ev.waMessageId, ev.from, ev.messageType, ev.message, conversationId],
+      [tenantId, ev.phoneNumberId, ev.waMessageId, ev.from, ev.messageType, ev.message, conversationId, /^\d+$/.test(ev.timestamp) ? ev.timestamp : null],
     );
     if (!ins.rowCount) return; // Meta retried a webhook we already handled.
     await incrementUsage(db, tenantId, 'inbound');
