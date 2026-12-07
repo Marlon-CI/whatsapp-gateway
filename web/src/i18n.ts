@@ -206,4 +206,5 @@ const NL: Record<string, string> = {
   'Switch off': 'Uitzetten',
   'Switch on': 'Aanzetten',
   'Off in ChatShout': 'Uit in ChatShout',
+  'Lucelence admin': 'Lucelence-beheerder',
 };

@@ -189,7 +189,7 @@ function Shell({ me: realMe, onLogout, locale, onLocale }: { me: Me; onLogout: (
         <img className="brand-logo" src="/app/lucelence-white.png" alt="Lucelence Solutions" />
         <div className="product-tag">{me.brand}</div>
         <div className="tenant">
-          {operator ? t('Operator') : me.tenant?.name}
+          {operator ? t('Lucelence admin') : me.tenant?.name}
           {me.office ? ` · ${me.office.name}` : !operator ? ` · ${t('All offices')}` : ''}
         </div>
         <nav aria-label="Main">

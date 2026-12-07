@@ -57,7 +57,7 @@ export interface Me {
 export const can = (me: Me, permission: string) => me.user.permissions.includes(permission);
 
 export const ROLE_LABEL: Record<Role, string> = {
-  operator: 'Operator',
+  operator: 'Lucelence admin',
   company_admin: 'Company admin',
   company_user: 'Company user',
   developer: 'Developer',
