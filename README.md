@@ -14,14 +14,13 @@ ChatShout, by Lucelence N.V., is a multi-tenant WhatsApp gateway built on Meta's
 
 ## Dashboard
 
-The dashboard is served at `/app/`, in the Lucelence look, in English or Dutch (each user picks; the choice is saved). Four roles sign in, as in SMSShout:
+The dashboard is served at `/app/`, in the Lucelence look, in English or Dutch (each user picks; the choice is saved). Three kinds of users sign in:
 
-- **Operator (Lucelence):** every client with this month's activity and expected fees; create clients, set fees, suspend, create onboarding links, add the client's first company admin.
-- **Company admin:** sets up WhatsApp (connect a number with Meta's Embedded Signup, add a card in Meta Billing), manages **offices** (one per country, each with its own numbers, languages and invoice choice), **departments** per office, and users. A company admin without an office is a group admin; with an office, an office admin who only sees that office.
+- **Lucelence admin (operator):** sees and does everything. Every client with this month's activity and expected fees; create clients, set fees, suspend, create onboarding links, add the client's first company admin. "Open company dashboard" works inside a company as its group admin (API: send `X-Tenant-Id` with an operator session); changes are audited under the operator's name.
+- **Company admin:** sets up WhatsApp (connect a number with Meta's Embedded Signup, add a card in Meta Billing), manages **offices** (one per country, each with its own numbers, languages and invoice choice), **departments** per office, users, and templates (including switching a template off in ChatShout). A company admin without an office is a group admin; with an office, an office admin who only sees that office.
 - **Company user:** works in their office and departments: messages, templates and (later) inbox and broadcasts.
-- **Developer:** API keys and webhooks only.
 
-Each role has default permissions, and a company admin can switch single permissions on or off per user (for example "approve broadcasts"). Every change goes into the **audit trail**, which admins can read in the dashboard.
+Each role has default permissions, and a company admin can switch single permissions on or off per user (for example "approve broadcasts"). API access is such a permission ("Manage API keys and webhooks"): give it to the IT person instead of a separate role. Every change goes into the **audit trail**, which admins can read in the dashboard.
 
 Create your own operator login once:
 
