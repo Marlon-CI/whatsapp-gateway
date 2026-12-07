@@ -146,4 +146,6 @@ const NL: Record<string, string> = {
   'New password': 'Nieuw wachtwoord',
   'At least 10 characters': 'Minstens 10 tekens',
   'Password changed. Other devices were signed out.': 'Wachtwoord gewijzigd. Andere apparaten zijn uitgelogd.',
+  'Rename': 'Hernoemen',
+  'New name for {name}': 'Nieuwe naam voor {name}',
 };

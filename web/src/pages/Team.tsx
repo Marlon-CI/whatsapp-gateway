@@ -127,6 +127,21 @@ function Departments({ offices, depts, reload, error }: { offices: Office[]; dep
               <span className="muted small">{offices.length > 1 ? `${d.office_name} · ` : ''}{t('Users')}: {d.users}</span>
               <div>
                 <button
+                  className="btn btn-small btn-ghost"
+                  onClick={async () => {
+                    const next = prompt(t('New name for {name}', { name: d.name }), d.name)?.trim();
+                    if (!next || next === d.name) return;
+                    try {
+                      await api(`/v1/departments/${d.id}`, { method: 'PATCH', body: { name: next } });
+                      reload();
+                    } catch (e) {
+                      alert((e as Error).message);
+                    }
+                  }}
+                >
+                  {t('Rename')}
+                </button>
+                <button
                   className="btn btn-small btn-ghost btn-danger"
                   onClick={async () => {
                     if (!confirm(`${t('Delete')}: ${d.name}?`)) return;
