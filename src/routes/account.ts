@@ -1,3 +1,4 @@
+import { buildMonthlyInvoices } from '../services/billing.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { AppContext } from '../context.js';
@@ -61,6 +62,25 @@ export async function usageReport(ctx: AppContext, tenantId: string, month: stri
   const t = tenant.rows[0]!;
   const sent = metrics.sent ?? 0;
   const messageFees = Math.round(sent * Number(t.per_message_fee_cents));
+  // With a plan, the fees are what the plan's invoice for this month would be today.
+  const planInvoices = await buildMonthlyInvoices(ctx.db, tenantId, month);
+  if (planInvoices.length) {
+    const lines = planInvoices.flatMap((i) => i.lines);
+    return {
+      month,
+      metrics,
+      gateway_fees: {
+        currency: t.currency,
+        monthly_fee_cents: 0,
+        messages_sent: sent,
+        per_message_fee_cents: 0,
+        message_fees_cents: 0,
+        total_cents: planInvoices.reduce((a, i) => a + i.total_cents, 0),
+        lines,
+      },
+      note: 'WhatsApp message charges are billed to you directly by Meta and are not included in gateway_fees.',
+    };
+  }
   return {
     month,
     metrics,

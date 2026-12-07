@@ -18,6 +18,10 @@ import { Setup } from './pages/Setup';
 import { Account } from './pages/Account';
 import { Clients } from './pages/Clients';
 import { ClientDetail } from './pages/ClientDetail';
+import { Billing } from './pages/Billing';
+import { Reports } from './pages/Reports';
+import { Plans } from './pages/Plans';
+import { AdminInvoices } from './pages/AdminInvoices';
 
 export function App() {
   const [me, setMe] = useState<Me | null>(null);
@@ -135,19 +139,21 @@ function Shell({ me: realMe, onLogout, locale, onLocale }: { me: Me; onLogout: (
     : realMe;
   const operator = me.user.role === 'operator' && !actAs;
   const nav: NavItem[] = operator
-    ? [{ path: 'clients', label: t('Clients') }, { path: 'account', label: t('Account') }]
+    ? [{ path: 'clients', label: t('Clients') }, { path: 'invoices', label: t('Invoices') }, { path: 'plans', label: t('Plans') }, { path: 'account', label: t('Account') }]
     : [
         { path: 'overview', label: t('Overview') },
         ...(can(me, 'inbox.reply') ? [{ path: 'inbox', label: t('Inbox') }] : []),
         ...(can(me, 'broadcasts.send') || can(me, 'broadcasts.approve') ? [{ path: 'broadcasts', label: t('Broadcasts') }] : []),
         ...(can(me, 'chatbots.manage') ? [{ path: 'chatbots', label: t('Chatbots') }] : []),
         { path: 'messages', label: t('Messages') },
+        ...(can(me, 'reports.view') ? [{ path: 'reports', label: t('Reports') }] : []),
         { path: 'templates', label: t('Templates') },
         ...(can(me, 'templates.manage') ? [{ path: 'replies', label: t('Saved replies') }] : []),
         ...(can(me, 'offices.manage') ? [{ path: 'setup', label: t('Set up WhatsApp') }, { path: 'offices', label: t('Offices') }] : []),
         ...(can(me, 'team.manage') ? [{ path: 'team', label: t('Team & departments') }] : []),
         ...(can(me, 'audit.view') ? [{ path: 'audit', label: t('Audit trail') }] : []),
         ...(can(me, 'api.manage') ? [{ path: 'developers', label: t('API & webhooks') }] : []),
+        ...(can(me, 'billing.view') ? [{ path: 'billing', label: t('Billing') }] : []),
         { path: 'account', label: t('Account') },
       ];
   const current = route[0] ?? nav[0]!.path;
@@ -155,7 +161,12 @@ function Shell({ me: realMe, onLogout, locale, onLocale }: { me: Me; onLogout: (
 
   let page;
   if (!allowed) page = <p className="muted">{t('This page does not exist.')}</p>;
-  else if (operator) page = current === 'clients' ? (route[1] ? <ClientDetail id={route[1]} /> : <Clients />) : <Account />;
+  else if (operator)
+    page =
+      current === 'clients' ? (route[1] ? <ClientDetail id={route[1]} /> : <Clients />)
+      : current === 'invoices' ? <AdminInvoices key={route[1] ?? 'list'} sub={route.slice(1)} />
+      : current === 'plans' ? <Plans />
+      : <Account />;
   else
     page = {
       overview: <Overview />,
@@ -164,6 +175,8 @@ function Shell({ me: realMe, onLogout, locale, onLocale }: { me: Me; onLogout: (
       broadcasts: <Broadcasts key={route[1] ?? 'list'} me={me} id={route[1]} />,
       chatbots: <Chatbots key={route[1] ?? 'list'} me={me} id={route[1]} />,
       messages: <Messages />,
+      reports: <Reports me={me} />,
+      billing: <Billing key={route.join('/')} sub={route.slice(1)} />,
       templates: <Templates canEdit={can(me, 'templates.manage')} />,
       setup: <Setup me={me} />,
       offices: <Offices me={me} />,
