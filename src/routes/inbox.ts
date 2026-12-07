@@ -5,6 +5,7 @@ import { requireTenant } from '../auth.js';
 import { audit } from '../db.js';
 import { previewOf, windowOpen } from '../services/conversations.js';
 import { resolveSender } from '../services/tenants.js';
+import { templateDisabled } from './templates.js';
 
 const uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
 const actor = (req: FastifyRequest) => (req.user ? `user:${req.user.id}` : 'api_key');
@@ -138,6 +139,9 @@ export async function inboxRoutes(app: FastifyInstance, ctx: AppContext) {
     const body = parsed.data;
     if ('text' in body && !windowOpen(c.last_inbound_at)) {
       return reply.code(409).send({ error: 'window_closed', message: 'The customer last wrote more than 24 hours ago. Send an approved template instead.' });
+    }
+    if ('template' in body && (await templateDisabled(db, req.tenantId!, body.template.name, body.template.language))) {
+      return reply.code(409).send({ error: 'template_disabled', message: 'Your company switched this template off.' });
     }
     const sender = await resolveSender(db, ctx.config.ENCRYPTION_KEY, req.tenantId!, c.phone_number_id);
     if (!sender) return reply.code(409).send({ error: 'no_whatsapp_number' });

@@ -2,7 +2,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { timingSafeEqual } from 'node:crypto';
 import type { Db } from './db.js';
 import { sha256 } from './lib/crypto.js';
-import { SCOPE_PERMISSION, scopesFor } from './permissions.js';
+import { PERMISSIONS, SCOPE_PERMISSION, scopesFor } from './permissions.js';
 import { SESSION_COOKIE, sessionUser, type SessionUser } from './sessions.js';
 
 declare module 'fastify' {
@@ -13,6 +13,8 @@ declare module 'fastify' {
   }
 }
 
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function bearer(req: FastifyRequest): string | null {
   const h = req.headers.authorization;
@@ -46,9 +48,18 @@ export function requireTenant(db: Db, scope: string) {
       void db.query('UPDATE api_keys SET last_used_at = now() WHERE id = $1', [row.id]);
       return;
     }
-    const user = await sessionUser(db, req.cookies?.[SESSION_COOKIE]);
-    if (!user || !user.tenant_id || user.role === 'operator') return reply.code(401).send({ error: 'unauthorized' });
+    let user = await sessionUser(db, req.cookies?.[SESSION_COOKIE]);
+    if (!user) return reply.code(401).send({ error: 'unauthorized' });
     if (!csrfOk(req)) return reply.code(403).send({ error: 'csrf_check_failed' });
+    if (user.role === 'operator') {
+      // The Lucelence admin can open any company's dashboard and do everything a group admin can.
+      const tenant = req.headers['x-tenant-id'];
+      if (typeof tenant !== 'string' || !UUID.test(tenant)) return reply.code(401).send({ error: 'unauthorized' });
+      const { rowCount } = await db.query('SELECT 1 FROM tenants WHERE id = $1', [tenant]);
+      if (!rowCount) return reply.code(404).send({ error: 'tenant_not_found' });
+      user = { ...user, tenant_id: tenant, office_id: null, permissions: [...PERMISSIONS] };
+    }
+    if (!user.tenant_id) return reply.code(401).send({ error: 'unauthorized' });
     const needed = SCOPE_PERMISSION[scope];
     if (needed === undefined || (needed !== null && !user.permissions.includes(needed))) {
       return reply.code(403).send({ error: 'missing_permission', permission: needed ?? scope });

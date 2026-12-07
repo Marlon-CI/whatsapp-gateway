@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { api, dateTime, money, ROLE_LABEL } from '../api';
+import { api, dateTime, money, ROLE_LABEL, setActAs } from '../api';
 import { useApi } from '../hooks';
 import { Card, Empty, ErrorNote, Field, Loading, OneTimeSecret, PageHeader, Stat, StatusBadge, useSubmit } from '../ui';
-import { t } from '../i18n';
+import { t as tr } from '../i18n';
 
 interface Detail {
   tenant: { id: string; name: string; status: string; monthly_fee_cents: number; per_message_fee_cents: string; currency: string; created_at: string };
@@ -25,7 +25,25 @@ export function ClientDetail({ id }: { id: string }) {
   return (
     <>
       <p><a href="#/clients">← All clients</a></p>
-      <PageHeader title={t.name} sub={`Client since ${new Date(t.created_at).toLocaleDateString()}`} action={<StatusBadge status={t.status} />} />
+      <PageHeader
+        title={t.name}
+        sub={`Client since ${new Date(t.created_at).toLocaleDateString()}`}
+        action={
+          <span className="row-actions">
+            <StatusBadge status={t.status} />
+            <button
+              className="btn btn-primary"
+              onClick={() => {
+                setActAs({ id: t.id, name: t.name });
+                window.location.hash = '#/team';
+                window.location.reload();
+              }}
+            >
+              {tr('Open company dashboard')}
+            </button>
+          </span>
+        }
+      />
       <div className="stats">
         <Stat label="Sent this month" value={(m.sent ?? 0).toLocaleString()} />
         <Stat label="Received" value={(m.inbound ?? 0).toLocaleString()} />
@@ -129,7 +147,7 @@ function Logins({ id, users, onChange }: { id: string; users: Detail['users']; o
         <table className="table">
           <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Last sign-in</th></tr></thead>
           <tbody>{users.map((u) => (
-            <tr key={u.id} className={u.disabled_at ? 'dim' : ''}><td>{u.name}</td><td>{u.email}</td><td>{t(ROLE_LABEL[u.role as keyof typeof ROLE_LABEL] ?? u.role)}</td><td>{dateTime(u.last_login_at)}</td></tr>
+            <tr key={u.id} className={u.disabled_at ? 'dim' : ''}><td>{u.name}</td><td>{u.email}</td><td>{tr(ROLE_LABEL[u.role as keyof typeof ROLE_LABEL] ?? u.role)}</td><td>{dateTime(u.last_login_at)}</td></tr>
           ))}</tbody>
         </table>
       )}

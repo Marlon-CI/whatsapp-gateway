@@ -5,12 +5,24 @@ export class ApiError extends Error {
   }
 }
 
+/** The company a Lucelence admin is working in, kept for this browser tab only. */
+export interface ActAs { id: string; name: string }
+export const getActAs = (): ActAs | null => {
+  try {
+    return JSON.parse(sessionStorage.getItem('chatshout.actAs') ?? 'null');
+  } catch {
+    return null;
+  }
+};
+export const setActAs = (a: ActAs | null) => (a ? sessionStorage.setItem('chatshout.actAs', JSON.stringify(a)) : sessionStorage.removeItem('chatshout.actAs'));
+
 export async function api<T = any>(path: string, opts: { method?: string; body?: unknown } = {}): Promise<T> {
   const res = await fetch(path, {
     method: opts.method ?? 'GET',
     credentials: 'same-origin',
     headers: {
       'X-Requested-With': 'gateway',
+      ...(path.startsWith('/v1/') && getActAs() ? { 'X-Tenant-Id': getActAs()!.id } : {}),
       ...(opts.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
     },
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,

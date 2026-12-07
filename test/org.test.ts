@@ -10,6 +10,7 @@ import { createDb, migrate, type Db } from '../src/db.js';
 import { GraphClient } from '../src/lib/graph.js';
 import { buildServer } from '../src/server.js';
 import { effectivePermissions } from '../src/permissions.js';
+import { createUser } from '../src/services/users.js';
 
 const DB_URL = process.env.TEST_DATABASE_URL;
 const CSRF = { 'x-requested-with': 'gateway' };
@@ -115,5 +116,32 @@ describe.skipIf(!DB_URL)('offices and departments', () => {
     // The last office cannot be removed; an empty extra office can.
     expect((await app.inject({ method: 'DELETE', url: `/v1/offices/${gy.json().id}`, headers: g })).statusCode).toBe(204);
     expect((await app.inject({ method: 'DELETE', url: `/v1/offices/${sr.id}`, headers: g })).statusCode).toBe(409);
+  });
+
+  it('lets the Lucelence admin work inside a company, and company admins switch templates off', async () => {
+    await createUser(db, { email: 'ops@lucelence.sr', name: 'Lucelence Admin', password: 'operator-password-1', role: 'operator', tenantId: null });
+    const op = await login('ops@lucelence.sr', 'operator-password-1');
+    const tenant = (await app.inject({ method: 'POST', url: '/admin/tenants', headers: op, payload: { name: 'Demo Shop' } })).json();
+
+    // Without a company chosen, company routes stay closed to the operator.
+    expect((await app.inject({ method: 'GET', url: '/v1/offices', headers: op })).statusCode).toBe(401);
+    const inside = { ...op, 'x-tenant-id': tenant.id };
+    const office = (await app.inject({ method: 'GET', url: '/v1/offices', headers: inside })).json().data[0];
+    const dept = await app.inject({ method: 'POST', url: '/v1/departments', headers: inside, payload: { name: 'Sales', office_id: office.id } });
+    expect(dept.statusCode).toBe(201);
+    const user = await app.inject({ method: 'POST', url: '/v1/users', headers: inside, payload: { name: 'Shop User', email: 'user@shop.sr', role: 'company_user', department_ids: [dept.json().id] } });
+    expect(user.statusCode).toBe(201);
+    const audit = (await app.inject({ method: 'GET', url: '/v1/audit', headers: inside })).json().data;
+    expect(audit.some((a: any) => a.action === 'department.created' && a.actor_name === 'Lucelence Admin')).toBe(true);
+
+    // A company user cannot switch templates; the company admin can, and sending it is then refused.
+    const u = await login('user@shop.sr', user.json().password);
+    expect((await app.inject({ method: 'PUT', url: '/v1/templates/payment_due/nl/disabled', headers: u, payload: { disabled: true } })).statusCode).toBe(403);
+    expect((await app.inject({ method: 'PUT', url: '/v1/templates/payment_due/nl/disabled', headers: inside, payload: { disabled: true } })).statusCode).toBe(200);
+    const send = await app.inject({ method: 'POST', url: '/v1/messages', headers: inside, payload: { to: '5978001234', type: 'template', template: { name: 'payment_due', language: { code: 'nl' } } } });
+    expect(send.json().error).toBe('template_disabled');
+    await app.inject({ method: 'PUT', url: '/v1/templates/payment_due/nl/disabled', headers: inside, payload: { disabled: false } });
+    const again = await app.inject({ method: 'POST', url: '/v1/messages', headers: inside, payload: { to: '5978001234', type: 'template', template: { name: 'payment_due', language: { code: 'nl' } } } });
+    expect(again.json().error).toBe('no_whatsapp_number');
   });
 });

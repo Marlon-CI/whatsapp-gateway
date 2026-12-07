@@ -278,3 +278,9 @@ td > .badge:first-child { margin-left: 0; }
 .number-settings { border-top: 1px solid var(--border); padding-top: 10px; margin-top: 4px; display: grid; gap: 6px; font-size: 0.9rem; }
 .number-settings label:not(.check) { display: grid; gap: 4px; }
 @media (max-width: 1100px) { .inbox { grid-template-columns: 300px 1fr; } .thread-side { display: none; } }
+/* Lucelence admin working inside a company */
+.shell.acting { padding-top: 44px; }
+.act-banner { position: fixed; top: 0; left: 0; right: 0; height: 44px; z-index: 20; display: flex; align-items: center; justify-content: center; gap: 16px; background: var(--brand-gradient); color: var(--ink); font-weight: 600; font-size: 0.92rem; }
+.shell.acting .sidebar { top: 44px; height: calc(100vh - 44px); }
+.row-actions { display: inline-flex; gap: 10px; align-items: center; }
+tr.off td { opacity: 0.55; }

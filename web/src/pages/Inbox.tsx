@@ -198,7 +198,7 @@ function Thread({ id, me, members, depts, replies, onChanged }: { id: string; me
   useEffect(() => {
     if (c && !c.window_open && templates === null) {
       void api<{ data: any[] }>('/v1/templates')
-        .then((r) => setTemplates(r.data.filter((x) => x.status === 'APPROVED')))
+        .then((r) => setTemplates(r.data.filter((x) => x.status === 'APPROVED' && !x.disabled)))
         .catch(() => setTemplates([]));
     }
   }, [c?.window_open]);

@@ -4,6 +4,7 @@ import type { AppContext } from '../context.js';
 import { requireApiKey } from '../auth.js';
 import { resolveSender } from '../services/tenants.js';
 import { previewOf, touchConversation } from '../services/conversations.js';
+import { templateDisabled } from './templates.js';
 
 const MESSAGE_TYPES = ['text', 'template', 'image', 'document', 'audio', 'video', 'sticker', 'location', 'contacts', 'interactive', 'reaction'] as const;
 
@@ -29,6 +30,12 @@ export async function messageRoutes(app: FastifyInstance, ctx: AppContext) {
     const body = parsed.data as z.infer<typeof sendMessageSchema> & Record<string, unknown>;
     const tenantId = req.tenantId!;
 
+    if (body.type === 'template') {
+      const tp = body.template as { name?: string; language?: { code?: string } };
+      if (tp?.name && tp.language?.code && (await templateDisabled(ctx.db, tenantId, tp.name, tp.language.code))) {
+        return reply.code(409).send({ error: 'template_disabled', message: 'Your company switched this template off.' });
+      }
+    }
     const sender = await resolveSender(ctx.db, ctx.config.ENCRYPTION_KEY, tenantId, body.phone_number_id);
     if (!sender) return reply.code(409).send({ error: 'no_whatsapp_number', message: 'Connect a WhatsApp number before sending.' });
 
