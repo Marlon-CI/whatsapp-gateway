@@ -448,7 +448,7 @@ export async function step(flow: BotFlow, state: BotState, input: BotInput, deps
         await runAi(n);
         return { state: s, actions };
       case 'handover':
-        handover(n.data.department_id, 'The bot handed over', n.data.text);
+        handover(n.data.department_id, 'the customer reached a hand-over step', n.data.text);
         return { state: s, actions };
       case 'end':
         if (n.data.text) actions.push(textMsg(fill(n.data.text, s.vars, deps.contactName)));

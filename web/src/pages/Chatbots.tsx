@@ -377,10 +377,12 @@ function Canvas(props: {
   const [ports, setPorts] = useState<Record<string, { x: number; y: number }>>({});
   const [drag, setDrag] = useState<{ id: string; dx: number; dy: number } | null>(null);
   const [wire, setWire] = useState<{ from: string; key: string; x: number; y: number } | null>(null);
+  const [zoom, setZoom] = useState(() => Number(localStorage.getItem('chatshout.botZoom')) || 1);
+  useEffect(() => localStorage.setItem('chatshout.botZoom', String(zoom)), [zoom]);
 
   const local = (e: { clientX: number; clientY: number }) => {
     const r = area.current!.getBoundingClientRect();
-    return { x: e.clientX - r.left, y: e.clientY - r.top };
+    return { x: (e.clientX - r.left) / zoom, y: (e.clientY - r.top) / zoom };
   };
   // Measure where every exit dot and entry point is, after each layout.
   useLayoutEffect(() => {
@@ -389,7 +391,7 @@ function Canvas(props: {
     const next: Record<string, { x: number; y: number }> = {};
     area.current.querySelectorAll<HTMLElement>('[data-port]').forEach((el) => {
       const b = el.getBoundingClientRect();
-      next[el.dataset.port!] = { x: b.left + b.width / 2 - r.left, y: b.top + b.height / 2 - r.top };
+      next[el.dataset.port!] = { x: (b.left + b.width / 2 - r.left) / zoom, y: (b.top + b.height / 2 - r.top) / zoom };
     });
     if (JSON.stringify(next) !== JSON.stringify(ports)) setPorts(next);
   });
@@ -420,6 +422,18 @@ function Canvas(props: {
   };
 
   return (
+    <div className="bot-canvas-wrap">
+      <div className="zoom-bar" role="group" aria-label={t('Zoom')}>
+        <button type="button" onClick={() => setZoom((z) => Math.max(0.4, Math.round((z - 0.1) * 10) / 10))} aria-label={t('Zoom out')}>−</button>
+        <span>{Math.round(zoom * 100)}%</span>
+        <button type="button" onClick={() => setZoom((z) => Math.min(1.4, Math.round((z + 0.1) * 10) / 10))} aria-label={t('Zoom in')}>+</button>
+        <button type="button" onClick={() => {
+          const w = wrap.current!.clientWidth - 40;
+          const used = Math.max(...flow.nodes.map((n) => n.x + NODE_W), 400);
+          setZoom(Math.max(0.6, Math.min(1, Math.floor((w / used) * 20) / 20)));
+          wrap.current!.scrollTo({ left: 0, top: 0 });
+        }}>{t('Fit')}</button>
+      </div>
     <div
       className="bot-canvas"
       ref={wrap}
@@ -432,10 +446,11 @@ function Canvas(props: {
         props.onDrop(Number(i), p.x - 20, p.y - 20);
       }}
     >
+      <div style={{ width: width * zoom, height: height * zoom }}>
       <div
         className="bot-area"
         ref={area}
-        style={{ width, height }}
+        style={{ width, height, transform: `scale(${zoom})` }}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerLeave={onPointerUp}
@@ -481,7 +496,7 @@ function Canvas(props: {
               {flow.start === n.id && <span className="start-pill">{t('Start')}</span>}
               {t(n.type === 'condition' && n.data.op === 'office_hours' ? 'Office hours' : TYPE_LABEL[n.type])}
             </div>
-            <div className="bot-node-body">{summary(n, props.depts)}</div>
+            <div className="bot-node-body"><div className="clamp">{summary(n, props.depts)}</div></div>
             {outputs(n).map((o) => (
               <div key={o.key} className="bot-exit">
                 <span>{o.label}</span>
@@ -500,6 +515,8 @@ function Canvas(props: {
           </div>
         ))}
       </div>
+      </div>
+    </div>
     </div>
   );
 }
@@ -702,12 +719,12 @@ function TestChat({ botId, flow, language, depts }: { botId: string; flow: Flow;
   return (
     <div className="side-stack">
       <h2>{t('Test chat')}</h2>
-      <p className="muted small">{t('Runs your unsaved changes. Nothing is sent to WhatsApp. Steps that connect to your system fail here.')}</p>
+      <p className="muted small">{t('Runs your unsaved changes. Nothing is sent to WhatsApp. Steps that connect to your system do call it, with conversation "test".')}</p>
       <div className="phone">
         <div className="phone-chat" aria-live="polite">
           {!lines.length && <p className="muted small center-text">{t('Press Start to begin as a customer.')}</p>}
           {lines.map((l, i) => (
-            <div key={i} className={`bubble ${l.from}`}>
+            <div key={i} className={`tc-bubble ${l.from}`}>
               <div style={{ whiteSpace: 'pre-wrap' }}>{l.text}</div>
               {l.buttons && <div className="bubble-buttons">{l.buttons.map((b) => <button key={b.id} disabled={busy || !active || i !== lines.length - 1} onClick={() => send({ kind: 'choice', id: b.id, title: b.title }, b.title)}>{b.title}</button>)}</div>}
               {l.list && <div className="bubble-buttons">{l.list.rows.map((b) => <button key={b.id} disabled={busy || !active || i !== lines.length - 1} onClick={() => send({ kind: 'choice', id: b.id, title: b.title }, b.title)}>☰ {b.title}</button>)}</div>}

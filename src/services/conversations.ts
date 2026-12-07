@@ -9,6 +9,7 @@ export function previewOf(type: string, message: Record<string, any>): string {
       return `[template] ${message.template?.name ?? ''}`.trim();
     case 'interactive': {
       const i = message.interactive ?? {};
+      if (i.type === 'nfm_reply') return '[form sent]';
       return String(i.button_reply?.title ?? i.list_reply?.title ?? i.body?.text ?? '[interactive]').slice(0, 140);
     }
     case 'button':

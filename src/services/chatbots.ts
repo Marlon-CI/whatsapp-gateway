@@ -51,7 +51,7 @@ export async function aiFor(ctx: AppContext, tenantId: string): Promise<EngineDe
   };
 }
 
-async function webhookSecret(ctx: AppContext, tenantId: string): Promise<string | null> {
+export async function webhookSecret(ctx: AppContext, tenantId: string): Promise<string | null> {
   const { rows } = await ctx.db.query<{ secret: string }>('SELECT secret FROM webhook_endpoints WHERE tenant_id = $1', [tenantId]);
   return rows[0]?.secret ?? null;
 }
@@ -194,7 +194,12 @@ async function applyActions(ctx: AppContext, ev: Inbound, actions: BotAction[], 
       );
     } else {
       const answers = Object.entries(vars).filter(([k]) => k !== 'last_choice');
-      const note = [`Bot handed over: ${a.reason}.`, ...answers.map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : String(v)}`)].join('\n');
+      const lines = answers.flatMap(([k, v]) =>
+        v && typeof v === 'object' && !Array.isArray(v)
+          ? Object.entries(v as Record<string, unknown>).map(([k2, v2]) => `${k}.${k2}: ${typeof v2 === 'object' ? JSON.stringify(v2) : String(v2)}`)
+          : [`${k}: ${typeof v === 'object' ? JSON.stringify(v) : String(v)}`],
+      );
+      const note = [`Chatbot handed over: ${a.reason}.`, ...lines].join('\n');
       await db.query(
         `UPDATE conversations SET department_id = COALESCE($2, department_id), status = 'open' WHERE id = $1`,
         [ev.conversationId, a.department_id],

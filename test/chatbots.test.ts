@@ -57,7 +57,7 @@ describe('chatbot engine', () => {
     expect(r.state).toMatchObject({ status: 'handover', vars: { policy: '1234' } });
     expect(r.actions).toEqual([
       expect.objectContaining({ preview: 'Thanks, policy 1234. A claims colleague will answer.' }),
-      { kind: 'handover', department_id: null, reason: 'The bot handed over' },
+      { kind: 'handover', department_id: null, reason: 'the customer reached a hand-over step' },
     ]);
   });
 

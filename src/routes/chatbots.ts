@@ -4,7 +4,8 @@ import type { AppContext } from '../context.js';
 import { requireTenant } from '../auth.js';
 import { audit } from '../db.js';
 import { flowSchema, newState, step, type BotFlow, type BotInput } from '../services/bot-engine.js';
-import { aiFor } from '../services/chatbots.js';
+import { aiFor, webhookSecret } from '../services/chatbots.js';
+import { apiCaller } from '../services/bot-api.js';
 import { resolveWaba } from '../services/tenants.js';
 
 const uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
@@ -165,6 +166,8 @@ export async function chatbotRoutes(app: FastifyInstance, ctx: AppContext) {
       history: async () => history ?? [],
       contactName: req.user?.name ?? 'Test',
       flowToken: 'test',
+      // The test chat calls the company's own system for real, so the connection can be tested.
+      callApi: ctx.callApi ?? apiCaller({ secret: await webhookSecret(ctx, req.tenantId!), conversationId: 'test', waId: 'test' }),
       language: parsed.data.language ?? bot.language,
     });
     return result;
