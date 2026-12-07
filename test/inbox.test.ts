@@ -129,7 +129,7 @@ describe.skipIf(!DB_URL)('shared inbox', () => {
     // Coexistence: a reply typed in the Business app shows up in the same thread.
     await handleEvent(ctx, { type: 'message.echo', phoneNumberId: 'PN1', waMessageId: 'wamid.E', to: '5978001111', messageType: 'text', timestamp: String(Math.floor(Date.now() / 1000)), message: { type: 'text', text: { body: 'Vanaf de telefoon' } } }, log);
     const after = (await app.inject({ method: 'GET', url: `/v1/conversations/${conv.id}`, headers: a })).json();
-    expect(after.messages.at(-1)).toMatchObject({ source: 'app', preview: 'Vanaf de telefoon' });
+    expect(after.messages.find((m: any) => m.source === 'app')).toMatchObject({ direction: 'outbound', preview: 'Vanaf de telefoon' });
 
     // Closing, then a new message reopens it.
     await app.inject({ method: 'PATCH', url: `/v1/conversations/${conv.id}`, headers: c, payload: { status: 'closed' } });
