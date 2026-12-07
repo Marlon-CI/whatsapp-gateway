@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api, dateTime } from '../api';
 import { useApi } from '../hooks';
 import { Card, Empty, ErrorNote, Field, Loading, OneTimeSecret, PageHeader, useSubmit } from '../ui';
+import { t } from '../i18n';
 
 interface Key {
   id: string;
@@ -15,7 +16,7 @@ interface Key {
 export function Developers() {
   return (
     <>
-      <PageHeader title="API & webhooks" sub="Connect your own systems: send messages with an API key, receive events on your webhook." />
+      <PageHeader title={t('API & webhooks')} sub="Connect your own systems: send messages with an API key, receive events on your webhook." />
       <ApiKeys />
       <Webhook />
       <Card title="Quick start">

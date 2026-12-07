@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { AppContext } from '../context.js';
 import { requireTenant } from '../auth.js';
@@ -7,6 +7,8 @@ import { generateApiKey } from '../lib/crypto.js';
 import { destroyUserSessions } from '../sessions.js';
 import { createUser, DuplicateEmailError, newUserSchema } from '../services/users.js';
 import { usageReport } from './account.js';
+import { officeScope } from './org.js';
+import { CLIENT_ROLES, effectivePermissions } from '../permissions.js';
 
 const uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
 const actor = (req: { user?: { id: string } }) => (req.user ? `user:${req.user.id}` : 'api_key');
@@ -67,18 +69,63 @@ export async function teamRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get('/v1/users', { preHandler: requireTenant(ctx.db, 'users:manage') }, async (req) => {
     const { rows } = await ctx.db.query(
-      'SELECT id, email, name, role, disabled_at, last_login_at, created_at FROM users WHERE tenant_id = $1 ORDER BY created_at',
-      [req.tenantId],
+      `SELECT u.id, u.email, u.name, u.role, u.office_id, u.permissions AS overrides, u.locale, u.disabled_at, u.last_login_at, u.created_at,
+              coalesce((SELECT array_agg(ud.department_id) FROM user_departments ud WHERE ud.user_id = u.id), '{}') AS department_ids
+         FROM users u WHERE u.tenant_id = $1 AND ($2::uuid IS NULL OR u.office_id = $2) ORDER BY u.created_at`,
+      [req.tenantId, officeScope(req)],
     );
-    return { data: rows };
+    return { data: rows.map((r) => ({ ...r, permissions: effectivePermissions(r.role, r.overrides) })) };
   });
 
+  const memberSchema = z.object({
+    role: z.enum(CLIENT_ROLES),
+    office_id: uuid.nullable(),
+    department_ids: z.array(uuid).max(50),
+    permissions: z.record(z.string(), z.boolean()),
+    name: z.string().min(1).max(200),
+  });
+
+  /** Checks that the office and departments belong to the company and to the editor's own office. */
+  async function checkPlacement(req: FastifyRequest, officeId: string | null | undefined, departmentIds: string[] | undefined) {
+    const scope = officeScope(req);
+    if (scope && officeId !== undefined && officeId !== scope) return 'other_office';
+    if (officeId) {
+      const o = await ctx.db.query('SELECT 1 FROM offices WHERE id = $1 AND tenant_id = $2', [officeId, req.tenantId]);
+      if (!o.rowCount) return 'unknown_office';
+    }
+    if (departmentIds?.length) {
+      const d = await ctx.db.query<{ n: number }>(
+        `SELECT count(*)::int AS n FROM departments WHERE tenant_id = $1 AND id = ANY($2::uuid[])
+            AND ($3::uuid IS NULL OR office_id = $3)`,
+        [req.tenantId, departmentIds, officeId ?? scope],
+      );
+      if (d.rows[0]!.n !== new Set(departmentIds).size) return 'unknown_department';
+    }
+    return null;
+  }
+
+  async function setDepartments(userId: string, ids: string[]) {
+    await ctx.db.query('DELETE FROM user_departments WHERE user_id = $1', [userId]);
+    if (ids.length) {
+      await ctx.db.query('INSERT INTO user_departments (user_id, department_id) SELECT $1, unnest($2::uuid[]) ON CONFLICT DO NOTHING', [userId, ids]);
+    }
+  }
+
   app.post('/v1/users', { preHandler: requireTenant(ctx.db, 'users:manage') }, async (req, reply) => {
-    const parsed = newUserSchema.extend({ role: z.enum(['owner', 'agent']).default('agent') }).safeParse(req.body);
+    const parsed = newUserSchema
+      .extend(memberSchema.omit({ name: true }).partial().shape)
+      .safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'invalid_request', issues: parsed.error.issues });
+    const b = parsed.data;
+    const role = b.role ?? 'company_user';
+    const officeId = officeScope(req) ?? b.office_id ?? null;
+    const bad = await checkPlacement(req, officeId, b.department_ids);
+    if (bad) return reply.code(400).send({ error: bad });
     try {
-      const created = await createUser(ctx.db, { ...parsed.data, tenantId: req.tenantId! });
-      await audit(ctx.db, actor(req), 'user.created', req.tenantId!, { id: created.user.id, role: parsed.data.role });
+      const created = await createUser(ctx.db, { email: b.email, name: b.name, password: b.password, role, tenantId: req.tenantId!, officeId });
+      if (b.permissions) await ctx.db.query('UPDATE users SET permissions = $2 WHERE id = $1', [created.user.id, b.permissions]);
+      if (b.department_ids) await setDepartments(created.user.id, b.department_ids);
+      await audit(ctx.db, actor(req), 'user.created', req.tenantId!, { id: created.user.id, role, office_id: officeId });
       return reply.code(201).send(created);
     } catch (err) {
       if (err instanceof DuplicateEmailError) return reply.code(409).send({ error: 'email_taken', message: err.message });
@@ -86,19 +133,36 @@ export async function teamRoutes(app: FastifyInstance, ctx: AppContext) {
     }
   });
 
-  /** Disables or re-enables a team member. Owners cannot disable themselves. */
+  /** Changes a team member: role, office, departments, single permissions, or disables them. Nobody can change themselves here. */
   app.patch<{ Params: { id: string } }>('/v1/users/:id', { preHandler: requireTenant(ctx.db, 'users:manage') }, async (req, reply) => {
     if (!uuid.safeParse(req.params.id).success) return reply.code(404).send({ error: 'not_found' });
-    const parsed = z.object({ disabled: z.boolean() }).safeParse(req.body);
-    if (!parsed.success) return reply.code(400).send({ error: 'invalid_request' });
-    if (req.user?.id === req.params.id) return reply.code(400).send({ error: 'cannot_disable_self' });
-    const { rowCount } = await ctx.db.query(
-      `UPDATE users SET disabled_at = CASE WHEN $3 THEN now() ELSE NULL END WHERE id = $1 AND tenant_id = $2`,
-      [req.params.id, req.tenantId, parsed.data.disabled],
+    const parsed = memberSchema.partial().extend({ disabled: z.boolean().optional() }).safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: 'invalid_request', issues: parsed.error.issues });
+    if (req.user?.id === req.params.id) return reply.code(400).send({ error: 'cannot_change_self' });
+    const b = parsed.data;
+    const current = await ctx.db.query<{ office_id: string | null }>(
+      'SELECT office_id FROM users WHERE id = $1 AND tenant_id = $2 AND ($3::uuid IS NULL OR office_id = $3)',
+      [req.params.id, req.tenantId, officeScope(req)],
     );
-    if (!rowCount) return reply.code(404).send({ error: 'not_found' });
-    if (parsed.data.disabled) await destroyUserSessions(ctx.db, req.params.id);
-    await audit(ctx.db, actor(req), parsed.data.disabled ? 'user.disabled' : 'user.enabled', req.tenantId!, { id: req.params.id });
+    if (!current.rows[0]) return reply.code(404).send({ error: 'not_found' });
+    const officeId = b.office_id !== undefined ? b.office_id : current.rows[0].office_id;
+    const bad = await checkPlacement(req, b.office_id, b.department_ids?.length ? b.department_ids : undefined);
+    if (bad) return reply.code(400).send({ error: bad });
+    if (b.department_ids && officeId) {
+      const ok = await checkPlacement(req, officeId, b.department_ids);
+      if (ok) return reply.code(400).send({ error: ok });
+    }
+    await ctx.db.query(
+      `UPDATE users SET role = coalesce($3, role), office_id = CASE WHEN $4 THEN $5::uuid ELSE office_id END,
+              permissions = coalesce($6, permissions), name = coalesce($7, name),
+              disabled_at = CASE WHEN $8::boolean IS NULL THEN disabled_at WHEN $8 THEN now() ELSE NULL END
+        WHERE id = $1 AND tenant_id = $2`,
+      [req.params.id, req.tenantId, b.role ?? null, b.office_id !== undefined, b.office_id ?? null, b.permissions ?? null, b.name ?? null, b.disabled ?? null],
+    );
+    if (b.department_ids) await setDepartments(req.params.id, b.department_ids);
+    if (b.disabled || b.role || b.permissions || b.office_id !== undefined) await destroyUserSessions(ctx.db, req.params.id);
+    const action = b.disabled === true ? 'user.disabled' : b.disabled === false ? 'user.enabled' : 'user.updated';
+    await audit(ctx.db, actor(req), action, req.tenantId!, { id: req.params.id, ...b });
     return { ok: true };
   });
 }

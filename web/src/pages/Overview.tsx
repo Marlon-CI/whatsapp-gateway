@@ -1,6 +1,7 @@
 import { money } from '../api';
 import { useApi } from '../hooks';
 import { Card, Empty, ErrorNote, Loading, PageHeader, Stat } from '../ui';
+import { t } from '../i18n';
 import { DailyChart } from '../Chart';
 
 interface OverviewData {
@@ -25,7 +26,7 @@ export function Overview() {
 
   return (
     <>
-      <PageHeader title="Overview" sub={monthName} />
+      <PageHeader title={t('Overview')} sub={monthName} />
       <div className="stats">
         <Stat label="Sent" value={(m.sent ?? 0).toLocaleString()} />
         <Stat label="Delivered" value={(m.delivered ?? 0).toLocaleString()} />

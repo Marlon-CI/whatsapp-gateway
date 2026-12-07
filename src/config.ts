@@ -10,7 +10,7 @@ const schema = z.object({
   ADMIN_TOKEN: z.string().min(24, 'ADMIN_TOKEN must be at least 24 characters'),
   // 32-byte key, base64, used to encrypt Meta business tokens at rest.
   ENCRYPTION_KEY: z.string().refine((v) => Buffer.from(v, 'base64').length === 32, 'ENCRYPTION_KEY must be 32 bytes, base64'),
-  BRAND_NAME: z.string().default('WhatsApp Gateway'),
+  BRAND_NAME: z.string().default('ChatShout'),
   SESSION_TTL_HOURS: z.coerce.number().default(12),
   META_APP_ID: z.string().default(''),
   META_APP_SECRET: z.string().default(''),

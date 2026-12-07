@@ -1,0 +1,38 @@
+# Production overrides for one VPS (for example a hosting.com / A2 Hosting VPS).
+# Use:  docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml up -d --build
+# Postgres and Redis stay private; only Caddy listens on the internet (80 and 443).
+services:
+  postgres:
+    ports: !reset []
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    restart: unless-stopped
+  redis:
+    ports: !reset []
+    restart: unless-stopped
+  migrate:
+    environment:
+      DATABASE_URL: postgres://gateway:${POSTGRES_PASSWORD}@postgres:5432/gateway
+  api:
+    ports: !reset []
+    environment:
+      DATABASE_URL: postgres://gateway:${POSTGRES_PASSWORD}@postgres:5432/gateway
+      NODE_ENV: production
+    restart: unless-stopped
+  worker:
+    environment:
+      DATABASE_URL: postgres://gateway:${POSTGRES_PASSWORD}@postgres:5432/gateway
+      NODE_ENV: production
+    restart: unless-stopped
+  caddy:
+    image: caddy:2-alpine
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env, e.g. app.chatshout.sr}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+    depends_on: [api]
+    restart: unless-stopped
+volumes:
+  caddydata:

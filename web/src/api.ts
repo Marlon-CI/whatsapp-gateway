@@ -25,11 +25,31 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   return body as T;
 }
 
+export type Role = 'operator' | 'company_admin' | 'company_user' | 'developer';
 export interface Me {
-  user: { id: string; email: string; name: string; role: 'operator' | 'owner' | 'agent'; tenant_id: string | null };
+  user: {
+    id: string;
+    email: string;
+    name: string;
+    role: Role;
+    tenant_id: string | null;
+    office_id: string | null;
+    locale: 'en' | 'nl';
+    permissions: string[];
+  };
   tenant: { id: string; name: string } | null;
+  office: { id: string; name: string; country_code: string } | null;
   brand: string;
 }
+
+export const can = (me: Me, permission: string) => me.user.permissions.includes(permission);
+
+export const ROLE_LABEL: Record<Role, string> = {
+  operator: 'Operator',
+  company_admin: 'Company admin',
+  company_user: 'Company user',
+  developer: 'Developer',
+};
 
 export const money = (cents: number, currency = 'USD') =>
   new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(cents / 100);

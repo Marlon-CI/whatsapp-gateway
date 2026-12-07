@@ -87,7 +87,7 @@ describe.skipIf(!DB_URL)('dashboard auth', () => {
     // API keys cannot manage keys or users.
     expect((await app.inject({ method: 'GET', url: '/v1/api-keys', headers: { authorization: `Bearer ${key.key}` } })).statusCode).toBe(403);
 
-    const agent = (await app.inject({ method: 'POST', url: '/v1/users', headers: ownH, payload: { name: 'Agent', email: 'agent@insure.sr', role: 'agent' } })).json();
+    const agent = (await app.inject({ method: 'POST', url: '/v1/users', headers: ownH, payload: { name: 'Agent', email: 'agent@insure.sr', role: 'company_user' } })).json();
     const ag = await login('agent@insure.sr', agent.password);
     const agH = { cookie: ag.cookie, ...CSRF };
     expect((await app.inject({ method: 'GET', url: '/v1/messages', headers: agH })).statusCode).toBe(200);

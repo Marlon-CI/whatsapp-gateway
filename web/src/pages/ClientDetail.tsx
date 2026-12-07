@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { api, dateTime, money } from '../api';
+import { api, dateTime, money, ROLE_LABEL } from '../api';
 import { useApi } from '../hooks';
 import { Card, Empty, ErrorNote, Field, Loading, OneTimeSecret, PageHeader, Stat, StatusBadge, useSubmit } from '../ui';
+import { t } from '../i18n';
 
 interface Detail {
   tenant: { id: string; name: string; status: string; monthly_fee_cents: number; per_message_fee_cents: string; currency: string; created_at: string };
@@ -116,7 +117,7 @@ function Logins({ id, users, onChange }: { id: string; users: Detail['users']; o
   const [f, setF] = useState({ name: '', email: '' });
   const [created, setCreated] = useState<{ email: string; password: string } | null>(null);
   const add = useSubmit(async () => {
-    const r = await api<{ user: { email: string }; password?: string }>(`/admin/tenants/${id}/users`, { method: 'POST', body: { ...f, role: 'owner' } });
+    const r = await api<{ user: { email: string }; password?: string }>(`/admin/tenants/${id}/users`, { method: 'POST', body: { ...f, role: 'company_admin' } });
     if (r.password) setCreated({ email: r.user.email, password: r.password });
     setF({ name: '', email: '' });
     onChange();
@@ -128,7 +129,7 @@ function Logins({ id, users, onChange }: { id: string; users: Detail['users']; o
         <table className="table">
           <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Last sign-in</th></tr></thead>
           <tbody>{users.map((u) => (
-            <tr key={u.id} className={u.disabled_at ? 'dim' : ''}><td>{u.name}</td><td>{u.email}</td><td>{u.role}</td><td>{dateTime(u.last_login_at)}</td></tr>
+            <tr key={u.id} className={u.disabled_at ? 'dim' : ''}><td>{u.name}</td><td>{u.email}</td><td>{t(ROLE_LABEL[u.role as keyof typeof ROLE_LABEL] ?? u.role)}</td><td>{dateTime(u.last_login_at)}</td></tr>
           ))}</tbody>
         </table>
       )}

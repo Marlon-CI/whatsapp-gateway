@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { useState, type ReactNode, type FormEvent } from 'react';
 
 export function PageHeader({ title, sub, action }: { title: string; sub?: string; action?: ReactNode }) {
@@ -45,7 +46,7 @@ export function ErrorNote({ error }: { error: string | null }) {
 }
 
 export function Loading() {
-  return <p className="muted">Loading…</p>;
+  return <p className="muted">{t('Loading…')}</p>;
 }
 
 export function Empty({ children }: { children: ReactNode }) {
@@ -58,7 +59,7 @@ export function OneTimeSecret({ label, value, onDone }: { label: string; value: 
   return (
     <div className="note note-secret" role="status">
       <strong>{label}</strong>
-      <p className="muted">Copy it now. It will not be shown again.</p>
+      <p className="muted">{t('Copy it now. It will not be shown again.')}</p>
       <div className="secret-row">
         <code>{value}</code>
         <button
@@ -69,11 +70,11 @@ export function OneTimeSecret({ label, value, onDone }: { label: string; value: 
             setCopied(true);
           }}
         >
-          {copied ? 'Copied' : 'Copy'}
+          {copied ? t('Copied') : t('Copy')}
         </button>
         {onDone && (
           <button type="button" className="btn btn-small btn-ghost" onClick={onDone}>
-            Done
+            {t('Done')}
           </button>
         )}
       </div>

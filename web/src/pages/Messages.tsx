@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api, dateTime } from '../api';
 import { useApi } from '../hooks';
 import { Card, Empty, ErrorNote, Field, Loading, PageHeader, StatusBadge, useSubmit } from '../ui';
+import { t } from '../i18n';
 
 interface Message {
   id: string;
@@ -37,7 +38,7 @@ export function Messages() {
   return (
     <>
       <PageHeader
-        title="Messages"
+        title={t('Messages')}
         sub="Everything sent and received on your WhatsApp numbers"
         action={<button className="btn btn-primary" onClick={() => setComposing(true)}>New message</button>}
       />

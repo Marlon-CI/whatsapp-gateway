@@ -14,6 +14,7 @@ import { metaWebhookRoutes } from './routes/meta-webhook.js';
 import { onboardingRoutes } from './routes/onboarding.js';
 import { authRoutes } from './routes/auth.js';
 import { teamRoutes } from './routes/team.js';
+import { orgRoutes } from './routes/org.js';
 
 const WEB_DIST = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../web/dist');
 
@@ -39,7 +40,7 @@ export async function buildServer(ctx: AppContext, opts: { logger?: boolean } = 
     return { ok: true };
   });
 
-  for (const routes of [messageRoutes, templateRoutes, accountRoutes, teamRoutes, adminRoutes, authRoutes, metaWebhookRoutes, onboardingRoutes]) {
+  for (const routes of [messageRoutes, templateRoutes, accountRoutes, teamRoutes, orgRoutes, adminRoutes, authRoutes, metaWebhookRoutes, onboardingRoutes]) {
     await app.register(async (scope) => routes(scope, ctx));
   }
 

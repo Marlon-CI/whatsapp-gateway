@@ -44,7 +44,21 @@ export async function authRoutes(app: FastifyInstance, ctx: AppContext) {
     const tenant = user.tenant_id
       ? (await ctx.db.query<{ id: string; name: string }>('SELECT id, name FROM tenants WHERE id = $1', [user.tenant_id])).rows[0]
       : null;
-    return { user, tenant, brand: ctx.config.BRAND_NAME };
+    const office = user.office_id
+      ? (await ctx.db.query<{ id: string; name: string; country_code: string }>('SELECT id, name, country_code FROM offices WHERE id = $1', [user.office_id])).rows[0]
+      : null;
+    return { user, tenant, office, brand: ctx.config.BRAND_NAME };
+  });
+
+  /** The signed-in user's own settings: dashboard language. */
+  app.patch('/auth/preferences', async (req, reply) => {
+    if (req.headers['x-requested-with'] !== 'gateway') return reply.code(403).send({ error: 'csrf_check_failed' });
+    const user = await sessionUser(ctx.db, req.cookies[SESSION_COOKIE]);
+    if (!user) return reply.code(401).send({ error: 'unauthorized' });
+    const parsed = z.object({ locale: z.enum(['en', 'nl']) }).safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: 'invalid_request' });
+    await ctx.db.query('UPDATE users SET locale = $2 WHERE id = $1', [user.id, parsed.data.locale]);
+    return { ok: true };
   });
 
   app.post('/auth/password', async (req, reply) => {

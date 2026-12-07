@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api } from '../api';
 import { useApi } from '../hooks';
 import { Card, Empty, ErrorNote, Field, Loading, PageHeader, StatusBadge, useSubmit } from '../ui';
+import { t } from '../i18n';
 
 interface Template {
   id: string;
@@ -18,7 +19,7 @@ export function Templates({ canEdit }: { canEdit: boolean }) {
   return (
     <>
       <PageHeader
-        title="Templates"
+        title={t('Templates')}
         sub="Approved messages you can send to anyone who opted in. Meta reviews each new template."
         action={canEdit && <button className="btn btn-primary" onClick={() => setCreating(true)}>New template</button>}
       />

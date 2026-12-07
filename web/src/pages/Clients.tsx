@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api, money } from '../api';
 import { useApi } from '../hooks';
 import { Card, Empty, ErrorNote, Field, Loading, PageHeader, Stat, StatusBadge, useSubmit } from '../ui';
+import { t } from '../i18n';
 
 interface Row {
   id: string;
@@ -21,7 +22,7 @@ export function Clients() {
   const active = data?.tenants.filter((t) => t.status === 'active') ?? [];
   return (
     <>
-      <PageHeader title="Clients" sub="Everyone using the gateway, with this month's activity" action={<button className="btn btn-primary" onClick={() => setAdding(true)}>New client</button>} />
+      <PageHeader title={t('Clients')} sub="Everyone using the gateway, with this month's activity" action={<button className="btn btn-primary" onClick={() => setAdding(true)}>New client</button>} />
       {adding && <NewClient onClose={() => setAdding(false)} onDone={(id) => { window.location.hash = `#/clients/${id}`; void reload(); }} />}
       {data && (
         <div className="stats">

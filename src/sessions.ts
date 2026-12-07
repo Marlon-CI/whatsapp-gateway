@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import type { Db } from './db.js';
 import { sha256 } from './lib/crypto.js';
+import { effectivePermissions, type Permission, type Role } from './permissions.js';
 
 export const SESSION_COOKIE = 'gw_session';
 
@@ -9,7 +10,11 @@ export interface SessionUser {
   tenant_id: string | null;
   email: string;
   name: string;
-  role: 'operator' | 'owner' | 'agent';
+  role: Role;
+  /** NULL: every office of the company. */
+  office_id: string | null;
+  locale: 'en' | 'nl';
+  permissions: Permission[];
 }
 
 export async function createSession(db: Db, userId: string, ttlHours: number): Promise<{ token: string; expires: Date }> {
@@ -22,15 +27,24 @@ export async function createSession(db: Db, userId: string, ttlHours: number): P
 
 export async function sessionUser(db: Db, token: string | undefined): Promise<SessionUser | null> {
   if (!token) return null;
-  const { rows } = await db.query<SessionUser & { status: string | null }>(
-    `SELECT u.id, u.tenant_id, u.email, u.name, u.role, t.status
+  const { rows } = await db.query<Omit<SessionUser, 'permissions'> & { status: string | null; overrides: Record<string, boolean> }>(
+    `SELECT u.id, u.tenant_id, u.email, u.name, u.role, u.office_id, u.locale, u.permissions AS overrides, t.status
        FROM sessions s JOIN users u ON u.id = s.user_id LEFT JOIN tenants t ON t.id = u.tenant_id
       WHERE s.id = $1 AND s.expires_at > now() AND u.disabled_at IS NULL`,
     [sha256(token)],
   );
   const r = rows[0];
   if (!r || (r.tenant_id && r.status !== 'active')) return null;
-  return { id: r.id, tenant_id: r.tenant_id, email: r.email, name: r.name, role: r.role };
+  return {
+    id: r.id,
+    tenant_id: r.tenant_id,
+    email: r.email,
+    name: r.name,
+    role: r.role,
+    office_id: r.office_id,
+    locale: r.locale,
+    permissions: effectivePermissions(r.role, r.overrides),
+  };
 }
 
 export async function destroySession(db: Db, token: string | undefined): Promise<void> {

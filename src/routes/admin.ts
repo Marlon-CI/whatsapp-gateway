@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { AppContext } from '../context.js';
 import { requireAdmin } from '../auth.js';
+import { CLIENT_ROLES } from '../permissions.js';
 import { audit } from '../db.js';
 import { generateApiKey } from '../lib/crypto.js';
 import { connectWhatsApp, createOnboardingToken } from '../services/onboarding.js';
@@ -21,6 +22,9 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext) {
         monthly_fee_cents: z.number().int().min(0).default(0),
         per_message_fee_cents: z.number().min(0).default(0),
         currency: z.string().length(3).default('USD'),
+        first_office: z
+          .object({ name: z.string().min(1).max(100), country_code: z.string().regex(/^[A-Z]{2}$/), languages: z.array(z.enum(['nl', 'en', 'pap', 'es'])).min(1) })
+          .optional(),
       })
       .safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'invalid_request', issues: parsed.error.issues });
@@ -29,6 +33,12 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext) {
       'INSERT INTO tenants (name, monthly_fee_cents, per_message_fee_cents, currency) VALUES ($1, $2, $3, $4) RETURNING *',
       [b.name, b.monthly_fee_cents, b.per_message_fee_cents, b.currency.toUpperCase()],
     );
+    await ctx.db.query('INSERT INTO offices (tenant_id, name, country_code, languages) VALUES ($1, $2, $3, $4)', [
+      rows[0].id,
+      b.first_office?.name ?? 'Suriname',
+      b.first_office?.country_code ?? 'SR',
+      b.first_office?.languages ?? ['nl', 'en'],
+    ]);
     await audit(ctx.db, 'admin', 'tenant.created', rows[0].id, b);
     return reply.code(201).send(rows[0]);
   });
@@ -129,7 +139,7 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext) {
   /** Creates a dashboard login for a client. A password is generated and returned once if none is given. */
   app.post<{ Params: { id: string } }>('/admin/tenants/:id/users', async (req, reply) => {
     if (!uuid.safeParse(req.params.id).success) return reply.code(404).send({ error: 'not_found' });
-    const parsed = newUserSchema.extend({ role: z.enum(['owner', 'agent']).default('owner') }).safeParse(req.body);
+    const parsed = newUserSchema.extend({ role: z.enum(CLIENT_ROLES).default('company_admin') }).safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'invalid_request', issues: parsed.error.issues });
     const exists = await ctx.db.query('SELECT 1 FROM tenants WHERE id = $1', [req.params.id]);
     if (!exists.rowCount) return reply.code(404).send({ error: 'not_found' });
