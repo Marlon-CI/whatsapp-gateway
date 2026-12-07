@@ -1,0 +1,73 @@
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import type { AppContext } from '../context.js';
+import { requireApiKey } from '../auth.js';
+import { resolveSender } from '../services/tenants.js';
+
+const MESSAGE_TYPES = ['text', 'template', 'image', 'document', 'audio', 'video', 'sticker', 'location', 'contacts', 'interactive', 'reaction'] as const;
+
+/**
+ * The body follows Meta's own message format, so Meta's docs apply directly:
+ * { "to": "5978123456", "type": "text", "text": { "body": "Hello" } }
+ */
+export const sendMessageSchema = z
+  .object({
+    to: z.string().regex(/^\+?\d{6,15}$/, 'to must be a phone number in international format'),
+    type: z.enum(MESSAGE_TYPES),
+    phone_number_id: z.string().optional(),
+    client_reference: z.string().max(200).optional(),
+    context: z.object({ message_id: z.string() }).optional(),
+  })
+  .passthrough()
+  .refine((b) => typeof (b as Record<string, unknown>)[b.type] === 'object', { message: 'body must include an object named after the message type' });
+
+export async function messageRoutes(app: FastifyInstance, ctx: AppContext) {
+  app.post('/v1/messages', { preHandler: requireApiKey(ctx.db, 'messages:write') }, async (req, reply) => {
+    const parsed = sendMessageSchema.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: 'invalid_request', issues: parsed.error.issues });
+    const body = parsed.data as z.infer<typeof sendMessageSchema> & Record<string, unknown>;
+    const tenantId = req.tenantId!;
+
+    const sender = await resolveSender(ctx.db, ctx.config.ENCRYPTION_KEY, tenantId, body.phone_number_id);
+    if (!sender) return reply.code(409).send({ error: 'no_whatsapp_number', message: 'Connect a WhatsApp number before sending.' });
+
+    const to = body.to.replace(/^\+/, '');
+    const payload: Record<string, unknown> = { to, type: body.type, [body.type]: body[body.type] };
+    if (body.context) payload.context = body.context;
+
+    const { rows } = await ctx.db.query<{ id: string; created_at: Date }>(
+      `INSERT INTO messages (tenant_id, phone_number_id, direction, contact_wa_id, type, payload, status, client_reference)
+       VALUES ($1, $2, 'outbound', $3, $4, $5, 'queued', $6) RETURNING id, created_at`,
+      [tenantId, sender.phoneNumberId, to, body.type, payload, body.client_reference ?? null],
+    );
+    const msg = rows[0]!;
+    await ctx.queues.send.add('send', { messageId: msg.id }, { jobId: msg.id });
+    return reply.code(202).send({ id: msg.id, status: 'queued', created_at: msg.created_at });
+  });
+
+  app.get<{ Params: { id: string } }>('/v1/messages/:id', { preHandler: requireApiKey(ctx.db, 'messages:read') }, async (req, reply) => {
+    if (!z.string().uuid().safeParse(req.params.id).success) return reply.code(404).send({ error: 'not_found' });
+    const { rows } = await ctx.db.query(
+      `SELECT id, direction, wa_message_id, contact_wa_id, type, payload, status, error, pricing_category,
+              client_reference, created_at, updated_at
+         FROM messages WHERE id = $1 AND tenant_id = $2`,
+      [req.params.id, req.tenantId],
+    );
+    return rows[0] ?? reply.code(404).send({ error: 'not_found' });
+  });
+
+  app.get<{ Querystring: { limit?: string; before?: string } }>(
+    '/v1/messages',
+    { preHandler: requireApiKey(ctx.db, 'messages:read') },
+    async (req) => {
+      const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 200);
+      const before = req.query.before ? new Date(req.query.before) : new Date();
+      const { rows } = await ctx.db.query(
+        `SELECT id, direction, wa_message_id, contact_wa_id, type, status, pricing_category, client_reference, created_at
+           FROM messages WHERE tenant_id = $1 AND created_at < $2 ORDER BY created_at DESC LIMIT $3`,
+        [req.tenantId, before, limit],
+      );
+      return { data: rows };
+    },
+  );
+}

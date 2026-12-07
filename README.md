@@ -1,0 +1,70 @@
+# WhatsApp Gateway
+
+A multi-tenant WhatsApp gateway built on Meta's **official WhatsApp Cloud API**. Each client (bank, insurer or local business) connects its own WhatsApp number through Meta's Embedded Signup, then uses one REST API and one webhook to send and receive messages. Meta bills each client directly for WhatsApp messages; the gateway tracks usage for its own monthly fee and per-message fee.
+
+## What works now
+
+- **Tenants and API keys.** Operator routes create clients, set their fees, and issue scoped API keys (only a hash is stored).
+- **WhatsApp onboarding.** Signed, expiring onboarding links open a hosted Embedded Signup page. The gateway exchanges the code for a business token (encrypted with AES-256-GCM), subscribes to the account's webhooks and registers the number.
+- **Sending.** `POST /v1/messages` accepts Meta's own message format (text, template, media, interactive and more), queues it, and a worker sends it with retries for throttling and server errors.
+- **Receiving.** One `/webhooks/meta` endpoint checks Meta's signature, routes each event to its tenant by phone number, stores it, ignores Meta's duplicate retries and forwards it to the tenant's own webhook, signed with HMAC and retried for about two days.
+- **Templates.** List and create message templates for the tenant's account.
+- **Usage.** Monthly counters for sent, delivered, inbound, failed and Meta-billable messages per category, plus the gateway fee for the month.
+- **Audit log** of admin and configuration actions.
+
+## Stack
+
+TypeScript on Node.js 22, Fastify, PostgreSQL, Redis with BullMQ, Docker. Chosen because one language covers the API, workers and the coming dashboard, the libraries are mature, and it runs on one small server at the start.
+
+## Run locally
+
+```bash
+cp .env.example .env            # fill ADMIN_TOKEN and ENCRYPTION_KEY at least
+docker compose up --build       # postgres, redis, migrations, api on :3000, worker
+```
+
+Without Docker: run Postgres and Redis yourself, then `npm install`, `npm run migrate`, `npm run dev` and `npm run dev:worker`.
+
+Tests: `TEST_DATABASE_URL=postgres://gateway:gateway@localhost:5432/gateway_test npm test` (the integration test is skipped without it).
+
+## Operator quick start
+
+```bash
+A="Authorization: Bearer $ADMIN_TOKEN"
+# 1. Create a client with a $100 monthly fee and $0.01 per sent message
+curl -H "$A" -H 'content-type: application/json' -d '{"name":"Demo Bank","monthly_fee_cents":10000,"per_message_fee_cents":1}' localhost:3000/admin/tenants
+# 2. Issue an API key (shown once)
+curl -H "$A" -H 'content-type: application/json' -d '{"name":"core banking"}' localhost:3000/admin/tenants/<id>/api-keys
+# 3. Send the client an onboarding link to connect their WhatsApp number
+curl -X POST -H "$A" localhost:3000/admin/tenants/<id>/onboarding-link
+```
+
+## Client API
+
+All `/v1` routes take `Authorization: Bearer <api key>`.
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/v1/messages` | Send a message, e.g. `{"to":"5978123456","type":"text","text":{"body":"Hello"},"client_reference":"tx-1"}` |
+| GET | `/v1/messages`, `/v1/messages/:id` | Message log and status |
+| GET, POST | `/v1/templates` | List or create message templates |
+| GET, PUT | `/v1/webhook-endpoint` | Set where events go; returns the signing secret |
+| GET | `/v1/usage?month=YYYY-MM` | Usage counters and gateway fees |
+
+Forwarded events: `message.received`, `message.status`, `message.failed`, `account.<field>` (for example template approvals). Each has headers `X-Gateway-Event`, `X-Gateway-Delivery` and `X-Gateway-Signature: t=<unix>,v1=<hex>` where `v1 = HMAC_SHA256(secret, "<t>.<raw body>")`.
+
+## Meta setup (once, for the platform)
+
+1. Verify the company in Meta Business Manager.
+2. Create a Meta app with the WhatsApp product, and an Embedded Signup configuration (its id goes in `META_ES_CONFIG_ID`).
+3. Set the webhook URL to `https://<your domain>/webhooks/meta` with `META_WEBHOOK_VERIFY_TOKEN`, and subscribe to the `messages` field (plus template and account fields as wanted).
+4. Submit App Review for `whatsapp_business_management` and `whatsapp_business_messaging` to become a Tech Provider.
+5. Before going live, re-check the Embedded Signup page (`src/routes/onboarding.ts`) against Meta's current guide; Meta versions this flow.
+
+## Roadmap
+
+- Web dashboard: clients, numbers, templates, message log, usage and invoices
+- Shared support inbox with agents and assignment
+- Broadcast campaigns with opt-in records and opt-out handling
+- Chatbot and flow builder for the client's own business (general-purpose AI assistants are not allowed by Meta)
+- Per-number send rate limits based on each number's Meta throughput, invoices export, data-retention settings
