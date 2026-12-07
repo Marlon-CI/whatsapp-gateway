@@ -7,6 +7,7 @@ import { flowSchema, newState, step, type BotFlow, type BotInput } from '../serv
 import { aiFor, webhookSecret } from '../services/chatbots.js';
 import { apiCaller } from '../services/bot-api.js';
 import { resolveWaba } from '../services/tenants.js';
+import { billingTenant, chatbotLimit } from '../services/billing.js';
 
 const uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
 const actor = (req: FastifyRequest) => (req.user ? `user:${req.user.id}` : 'api_key');
@@ -108,6 +109,21 @@ export async function chatbotRoutes(app: FastifyInstance, ctx: AppContext) {
     const trigger = b.trigger ?? bot.trigger;
     const keywords = b.keywords ?? bot.keywords;
     if (enabled && !flow.start) return reply.code(409).send({ error: 'no_start_step', message: 'Choose a start step before switching the bot on.' });
+    if (enabled && !bot.enabled) {
+      const t = await billingTenant(db, req.tenantId!);
+      const limit = t ? chatbotLimit(t) : null;
+      if (limit !== null) {
+        const on = (await db.query<{ n: number }>('SELECT count(*)::int AS n FROM chatbots WHERE tenant_id = $1 AND enabled AND id <> $2', [req.tenantId, bot.id])).rows[0]!.n;
+        if (on >= limit) {
+          return reply.code(409).send({
+            error: 'plan_limit',
+            message: limit === 0
+              ? `Chatbots are not in the ${t!.plan!.name} plan. Ask Lucelence for the chatbot add-on or a bigger plan.`
+              : `Your ${t!.plan!.name} plan allows ${limit} chatbot(s) switched on at the same time. Switch another one off first, or ask Lucelence for a bigger plan.`,
+          });
+        }
+      }
+    }
     if (enabled && trigger === 'keyword' && !keywords.length) return reply.code(409).send({ error: 'no_keywords', message: 'Add at least one keyword.' });
     if (b.phone_number_id) {
       const n = await db.query('SELECT 1 FROM phone_numbers WHERE tenant_id = $1 AND phone_number_id = $2', [req.tenantId, b.phone_number_id]);

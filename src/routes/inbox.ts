@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { hasCredit } from '../services/billing.js';
 import { z } from 'zod';
 import type { AppContext } from '../context.js';
 import { requireTenant } from '../auth.js';
@@ -144,6 +145,7 @@ export async function inboxRoutes(app: FastifyInstance, ctx: AppContext) {
     if ('template' in body && (await templateDisabled(db, req.tenantId!, body.template.name, body.template.language))) {
       return reply.code(409).send({ error: 'template_disabled', message: 'Your company switched this template off.' });
     }
+    if (!(await hasCredit(db, req.tenantId!))) return reply.code(402).send({ error: 'no_credit', message: 'Your prepaid messages are used up. Ask for a new bundle under Billing.' });
     const sender = await resolveSender(db, ctx.config.ENCRYPTION_KEY, req.tenantId!, c.phone_number_id);
     if (!sender) return reply.code(409).send({ error: 'no_whatsapp_number' });
 

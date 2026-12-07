@@ -4,6 +4,7 @@ import type { AppContext } from '../context.js';
 import { requireApiKey } from '../auth.js';
 import { resolveSender } from '../services/tenants.js';
 import { previewOf, touchConversation } from '../services/conversations.js';
+import { hasCredit } from '../services/billing.js';
 import { templateDisabled } from './templates.js';
 
 const MESSAGE_TYPES = ['text', 'template', 'image', 'document', 'audio', 'video', 'sticker', 'location', 'contacts', 'interactive', 'reaction'] as const;
@@ -36,6 +37,7 @@ export async function messageRoutes(app: FastifyInstance, ctx: AppContext) {
         return reply.code(409).send({ error: 'template_disabled', message: 'Your company switched this template off.' });
       }
     }
+    if (!(await hasCredit(ctx.db, tenantId))) return reply.code(402).send({ error: 'no_credit', message: 'Your prepaid messages are used up. Ask for a new bundle under Billing.' });
     const sender = await resolveSender(ctx.db, ctx.config.ENCRYPTION_KEY, tenantId, body.phone_number_id);
     if (!sender) return reply.code(409).send({ error: 'no_whatsapp_number', message: 'Connect a WhatsApp number before sending.' });
 

@@ -1,4 +1,5 @@
 import type { AppContext } from '../context.js';
+import { hasCredit } from './billing.js';
 import type { Db } from '../db.js';
 import { forwardToTenant } from './forward.js';
 import { previewOf, touchConversation, upsertContact } from './conversations.js';
@@ -264,6 +265,11 @@ export async function broadcastTick(ctx: AppContext, opts: { now?: Date; batch?:
     const quiet = inQuietHours(now, b.timezone ?? 'America/Paramaribo', b.quiet_start, b.quiet_end);
 
     // 1. The next batch of first messages.
+    if ((b.status === 'approved' || b.status === 'sending') && !quiet && (!b.scheduled_at || b.scheduled_at <= now) && !(await hasCredit(db, b.tenant_id))) {
+      // A prepaid company ran out: stop here; a colleague resumes it after a new bundle.
+      await db.query("UPDATE broadcasts SET status = 'paused' WHERE id = $1 AND status IN ('approved', 'sending')", [b.id]);
+      continue;
+    }
     if ((b.status === 'approved' || b.status === 'sending') && !quiet && (!b.scheduled_at || b.scheduled_at <= now)) {
       if (b.status === 'approved') await db.query("UPDATE broadcasts SET status = 'sending', started_at = COALESCE(started_at, now()) WHERE id = $1", [b.id]);
       const client = await db.connect();

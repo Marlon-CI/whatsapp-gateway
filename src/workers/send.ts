@@ -1,4 +1,5 @@
 import { UnrecoverableError, type Job } from 'bullmq';
+import { chargeMessage } from '../services/billing.js';
 import type { AppContext } from '../context.js';
 import { incrementUsage } from '../db.js';
 import { GraphError } from '../lib/graph.js';
@@ -23,6 +24,7 @@ export async function processSend(ctx: AppContext, job: Job<SendJob>): Promise<v
     const res = await ctx.graph.sendMessage(sender.phoneNumberId, sender.token, msg.payload);
     await ctx.db.query("UPDATE messages SET wa_message_id = $2, status = 'accepted', updated_at = now() WHERE id = $1", [msg.id, res.messages[0]?.id]);
     await incrementUsage(ctx.db, msg.tenant_id, 'sent');
+    await chargeMessage(ctx.db, msg.tenant_id);
     await syncRecipient(ctx.db, msg.id, 'accepted');
   } catch (err) {
     const finalAttempt = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
