@@ -179,7 +179,7 @@ export async function inboxRoutes(app: FastifyInstance, ctx: AppContext) {
     if (b.assignee_id) {
       // The new owner must be an active member who can reply and works for this conversation's office.
       const { rows } = await db.query(
-        `SELECT 1 FROM users WHERE id = $1 AND tenant_id = $2 AND disabled_at IS NULL AND role <> 'developer'
+        `SELECT 1 FROM users WHERE id = $1 AND tenant_id = $2 AND disabled_at IS NULL AND COALESCE(permissions->>'inbox.reply', 'true') <> 'false'
             AND (office_id IS NULL OR $3::uuid IS NULL OR office_id = $3)`,
         [b.assignee_id, req.tenantId, c.office_id],
       );
@@ -234,7 +234,7 @@ export async function inboxRoutes(app: FastifyInstance, ctx: AppContext) {
       `SELECT u.id, u.name, u.office_id,
               coalesce(array_agg(ud.department_id) FILTER (WHERE ud.department_id IS NOT NULL), '{}') AS department_ids
          FROM users u LEFT JOIN user_departments ud ON ud.user_id = u.id
-        WHERE u.tenant_id = $1 AND u.disabled_at IS NULL AND u.role <> 'developer'
+        WHERE u.tenant_id = $1 AND u.disabled_at IS NULL AND COALESCE(u.permissions->>'inbox.reply', 'true') <> 'false'
           AND ($2::uuid IS NULL OR u.office_id IS NULL OR u.office_id = $2)
         GROUP BY u.id ORDER BY u.name`,
       [req.tenantId, office],
