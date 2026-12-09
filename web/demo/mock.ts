@@ -111,6 +111,8 @@ function officeTag(scope: string, cc: string | null, id?: string | null) {
 }
 const myOffice = (scope: string): string | null => (login === 'operator' ? null : myUser(scope)?.office_id ?? null);
 
+const demoSettings = { meta_markup_pct: 0, ycloud_low_balance_usd: 100 };
+
 // ---- conversations ----
 const CONV_ALL = '/v1/conversations?view=all&status=all&limit=200';
 const convRows = (scope: string): any[] => body(scope, CONV_ALL)?.data ?? [];
@@ -210,6 +212,10 @@ async function route(method: string, url: URL, headers: Record<string, string>, 
   if (path === '/auth/password') { toast('Demo: the password is not really changed.'); return ok(); }
 
   // ---------- reads that are computed ----------
+  if (path === '/admin/settings' && login === 'operator') {
+    if (method === 'PUT') { Object.assign(demoSettings, reqBody); addAudit('operator', 'settings.updated', reqBody); toast('Saved. In the demo this does not change the invoices shown.'); }
+    return ok({ ...demoSettings });
+  }
   if (method === 'GET') {
     if (path === '/v1/conversations') return listConversations(scope, qs);
     if (path === '/v1/messages') {
