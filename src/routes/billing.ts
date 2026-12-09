@@ -35,7 +35,7 @@ export async function billingRoutes(app: FastifyInstance, ctx: AppContext) {
         [req.tenantId],
       ),
     ]);
-    const estimate = await buildMonthlyInvoices(db, req.tenantId!, month);
+    const estimate = await buildMonthlyInvoices(db, req.tenantId!, month, ctx.config.META_CHARGES_MARKUP_PCT);
     return {
       tenant: { name: t.name, currency: t.currency, billing_mode: t.billing_mode, chatbot_addon: t.chatbot_addon, ai_agent: t.ai_agent, prepaid_balance: t.prepaid_balance, billing_email: t.billing_email, billing_address: t.billing_address },
       plan: t.plan,
@@ -227,7 +227,7 @@ export async function billingAdminRoutes(app: FastifyInstance, ctx: AppContext) 
     const parsed = z.object({ month: monthRe, tenant_id: uuid.optional() }).safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'invalid_request', issues: parsed.error.issues });
     if (parsed.data.month >= thisMonth()) return reply.code(409).send({ error: 'month_not_over', message: 'Invoices are made after the month has ended.' });
-    const made = await generateMonthlyInvoices(db, parsed.data.month, parsed.data.tenant_id);
+    const made = await generateMonthlyInvoices(db, parsed.data.month, parsed.data.tenant_id, ctx.config.META_CHARGES_MARKUP_PCT);
     await audit(db, who(req), 'invoices.generated', parsed.data.tenant_id ?? null, { month: parsed.data.month, made });
     return { made };
   });

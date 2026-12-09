@@ -35,6 +35,9 @@ export function Setup({ me }: { me: Me }) {
     window.open(r.url, '_blank', 'noopener');
   });
   const teamDone = (users.data?.data.length ?? 0) > 1;
+  // On the YCloud backend Lucelence pays Meta and puts the charges on the ChatShout invoice: no card at Meta.
+  const viaYCloud = me.tenant?.messaging_provider === 'ycloud';
+  const paymentDone = viaYCloud || billingDone;
   return (
     <>
       <PageHeader title={t('Set up WhatsApp')} sub={me.tenant?.name} />
@@ -49,12 +52,19 @@ export function Setup({ me }: { me: Me }) {
             </ul>
           ) : (
             <p className="muted">
-              Sign in with Facebook in Meta's window, choose your business portfolio and verify the number with the SMS code. You need admin rights on your company's Meta business portfolio.
+              {viaYCloud
+                ? 'A ChatShout signup page opens. Click Continue with Meta, choose your business portfolio and verify the number with the SMS code. You need admin rights on your company’s Meta business portfolio. Your number appears here within a minute.'
+                : 'Sign in with Facebook in Meta\'s window, choose your business portfolio and verify the number with the SMS code. You need admin rights on your company\'s Meta business portfolio.'}
             </p>
           )}
           <div><button className={`btn ${connected ? '' : 'btn-primary'}`} onClick={() => void link.submit()} disabled={link.busy}>{t('Connect a number')} ↗</button></div>
           <ErrorNote error={link.error} />
         </Step>
+        {viaYCloud ? (
+          <Step n={3} title={t('WhatsApp charges')} state={connected ? 'done' : 'next'}>
+            <p className="muted">Meta’s charges for your messages are paid by ChatShout and appear on your monthly ChatShout invoice. You don’t need to add a card at Meta.</p>
+          </Step>
+        ) : (
         <Step n={3} title={t('Add a payment method at Meta')} state={!connected ? 'next' : billingDone ? 'done' : 'now'}>
           <p className="muted">
             Meta bills you directly for WhatsApp messages. You add your credit card in Meta's own Billing page, not in ChatShout. We never see or store your card.
@@ -75,7 +85,8 @@ export function Setup({ me }: { me: Me }) {
             </label>
           </div>
         </Step>
-        <Step n={4} title={t('Add your team and first template')} state={teamDone ? 'done' : connected && billingDone ? 'now' : 'next'}>
+        )}
+        <Step n={4} title={t('Add your team and first template')} state={teamDone ? 'done' : connected && paymentDone ? 'now' : 'next'}>
           <p className="muted">Create departments, invite colleagues and send your first template to Meta for approval.</p>
           <div className="row"><a className="btn" href="#/team">{t('Team & departments')}</a><a className="btn" href="#/templates">{t('Templates')}</a></div>
         </Step>

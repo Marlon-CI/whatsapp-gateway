@@ -22,6 +22,7 @@ interface Row {
 
 export function Clients() {
   const { data, error, loading, reload } = useApi<{ month: string; tenants: Row[]; estimated_revenue_cents: number }>('/admin/overview');
+  const balance = useApi<{ configured: boolean; amount?: number; currency?: string; low?: boolean; threshold?: number; error?: string; message?: string }>('/admin/ycloud/balance');
   const [adding, setAdding] = useState(false);
   const active = data?.tenants.filter((t) => t.status === 'active') ?? [];
   return (
@@ -34,8 +35,21 @@ export function Clients() {
           <Stat label="Connected numbers" value={data.tenants.reduce((s, t) => s + t.phone_numbers, 0)} />
           <Stat label="Messages sent this month" value={data.tenants.reduce((s, t) => s + t.sent, 0).toLocaleString()} />
           <Stat label="Expected fees this month" value={money(data.estimated_revenue_cents)} hint="What this month's invoices would be today" />
+          {balance.data?.configured && (
+            <Stat
+              label="YCloud balance"
+              value={balance.data.amount !== undefined ? money(Math.round(balance.data.amount * 100)) : '—'}
+              hint="Prepaid balance that pays Meta's charges for clients on YCloud"
+            />
+          )}
         </div>
       )}
+      {balance.data?.low && (
+        <p className="note note-warn" role="alert">
+          The YCloud balance is below {money(Math.round((balance.data.threshold ?? 0) * 100))}. Top it up in the YCloud console: when it runs out, clients on YCloud cannot send WhatsApp messages.
+        </p>
+      )}
+      {balance.data?.error && <p className="note note-error" role="alert">Could not read the YCloud balance: {balance.data.message}</p>}
       <Card>
         <ErrorNote error={error} />
         {loading && !data ? <Loading /> : !data?.tenants.length ? <Empty>No clients yet. Create the first one.</Empty> : (

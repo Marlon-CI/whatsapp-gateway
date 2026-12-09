@@ -142,6 +142,7 @@ const NL: Record<string, string> = {
   'Company details': 'Bedrijfsgegevens',
   'Connect your WhatsApp Business number': 'Koppel uw WhatsApp Business-nummer',
   'Add a payment method at Meta': 'Voeg een betaalmethode toe bij Meta',
+  'WhatsApp charges': 'WhatsApp-kosten',
   'Add your team and first template': 'Voeg uw team en eerste sjabloon toe',
   'Open Meta Billing': 'Meta Billing openen',
   'Connect a number': 'Nummer koppelen',
