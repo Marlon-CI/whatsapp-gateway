@@ -55,6 +55,7 @@ const html = `<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ChatShout manual ${esc(stamp)}</title>
+<meta name="claude:search" content="User manual for the ChatShout WhatsApp dashboard by Lucelence, in Dutch and English. Pick a user type (Lucelence admin, company admin, company user, Company IT) to see only the steps that matter, with a contents list and a who-can-do-what table. A help guide or handbook for inbox, broadcasts, chatbots, templates, reports, API and billing.">
 <link rel="icon" href="${svg('chatshout-icon.svg')}">
 <style>
 :root { --ink:#14181f; --text:#14181f; --text-2:#5b6470; --bg:#f4f6f5; --surface:#fff; --border:#e3e7e5; --accent:#0f7b7a; --accent-soft:#e6f3f3; --warn:#8a5a00; --warn-soft:#fff4d6; --ok:#137333; --ok-soft:#e6f4ea; --info:#1a56b8; --info-soft:#eaf2fb; --grad:linear-gradient(90deg,#ffd21f 0%,#f6a12b 38%,#8dbfa2 62%,#33b8bc 100%); }
@@ -120,7 +121,7 @@ footer { text-align: center; color: var(--text-2); font-size: 0.82rem; padding: 
 <div class="bar">
   <div class="seg" role="group" aria-label="Language / Taal"><button data-lang="nl" class="on">NL</button><button data-lang="en">EN</button></div>
   <label>${both(UI.showFor)} <select id="role"><option value="all">${UI.everyone.nl} / ${UI.everyone.en}</option>${AUDIENCES.map((a) => `<option value="${a}">${AUDIENCE_LABEL[a].nl} / ${AUDIENCE_LABEL[a].en}</option>`).join('')}</select></label>
-  <button class="btn" onclick="print()">${both(UI.print)}</button>
+  <button class="btn" onclick="try{print()}catch(e){}">${both(UI.print)}</button>
 </div>
 <div class="wrap">
   <nav class="toc"><strong>${both(UI.contents)}</strong>${toc}<a class="toc-m" href="#who-can-do-what">${both(UI.matrix)}</a></nav>
