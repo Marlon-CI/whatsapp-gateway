@@ -61,7 +61,7 @@ const nCW = await number(A.id, aCW.id, '+599 9 510-4000', '+59995104000', 'Assur
 
 const sandra = await user(A.id, 'sandra@assuria.sr', 'Sandra Kromodimedjo', 'company_admin', null, [], {}, 'en');
 const ravi = await user(A.id, 'ravi@assuria.gy', 'Ravi Persaud', 'company_admin', aGY.id);
-const priya = await user(A.id, 'priya@assuria.sr', 'Priya Ramdin', 'company_user', aSR.id, [dSR.ks.id, dSR.inc.id], {}, 'nl');
+const priya = await user(A.id, 'priya@assuria.sr', 'Priya Bhagwandin', 'company_user', aSR.id, [dSR.ks.id, dSR.inc.id], {}, 'nl');
 const kevin = await user(A.id, 'kevin@assuria.sr', 'Kevin Pinas', 'company_user', aSR.id, [dSR.sch.id], { 'broadcasts.send': false });
 const nadia = await user(A.id, 'nadia@assuria.sr', 'Nadia Wongsodikromo', 'company_user', aSR.id, [dSR.lev.id, dSR.ks.id], { 'broadcasts.approve': true, 'templates.manage': true }, 'nl');
 const roy = await user(A.id, 'roy@assuria.sr', 'Roy Brunings', 'company_it', aSR.id, [], {});
@@ -92,7 +92,7 @@ const N = await tenant('Optiek Ninon', 'starter', 'postpaid', { email: 'optiekni
 const nnSR = await office(N.id, 'Suriname', 'SR', ['nl'], 'America/Paramaribo');
 const nd = await dept(N.id, nnSR.id, 'Winkel');
 await number(N.id, nnSR.id, '+597 852-9090', '+5978529090', 'Optiek Ninon', true, nd.id, true);
-await user(N.id, 'ninon@optiekninon.sr', 'Ninon Fung', 'company_admin', null, [], {}, 'nl');
+await user(N.id, 'ninon@optiekninon.sr', 'Celine Fung', 'company_admin', null, [], {}, 'nl');
 // A new client that has not connected WhatsApp yet
 const G = await tenant('Godo Spaarbank', 'business', 'postpaid', { email: 'directie@godo.sr' });
 await q("UPDATE tenants SET created_at = now() - interval '2 days' WHERE id=$1", [G.id]);
@@ -173,14 +173,14 @@ await convo(aSR, nSR2, dSR.sch, '5978654321', 'Ricardo Amatkarijo', ['schade'], 
   [175, 'out', 'Wat vervelend om te horen. U kunt foto\'s van de schade en het politierapport hier sturen. Ik maak direct een dossier aan.', kevin.id],
   [90, 'in', 'Ik heb de foto\'s gestuurd. Wanneer kan de expert komen kijken?'],
 ]);
-await convo(aSR, nSR, dSR.ks, '5977123987', 'Anand Jagessar', ['particulier'], 'open', null, 3, [
+await convo(aSR, nSR, dSR.ks, '5977123987', 'Arvind Kalloe', ['particulier'], 'open', null, 3, [
   [9, 'in', 'Hallo, ik wil een reisverzekering afsluiten voor Nederland in januari.'],
   [9, 'bot', 'Welkom bij Assuria! Waarmee kunnen we u helpen?'],
   [8, 'in', 'Reisverzekering'],
   [8, 'bot', 'Voor welke periode wilt u reizen? (bijvoorbeeld 05-01-2027 tot 26-01-2027)'],
   [6, 'in', '3 januari tot 31 januari, 2 personen'],
 ]);
-await convo(aSR, nSR, dSR.inc, '5978456123', 'Marcia Pengel', ['incasso'], 'pending', priya.id, 0, [
+await convo(aSR, nSR, dSR.inc, '5978456123', 'Marcia Vlijter', ['incasso'], 'pending', priya.id, 0, [
   [1500, 'in', 'Ik heb een herinnering gekregen maar ik heb al betaald.'],
   [1490, 'out', 'Dank u voor uw bericht. Kunt u het betalingsbewijs sturen? Dan laat ik het nakijken door Incasso.', priya.id],
   [1400, 'in', 'Bijgevoegd. Betaald op 28 november.'],
@@ -245,7 +245,7 @@ async function broadcast(name: string, o: any, d: any, pn: any, tpl: string, lan
       extra.scheduled ?? null, !!extra.sms, extra.sms ?? null, extra.followup ?? null, extra.rejected ?? null, by, appr, appr ? ago(created - 30) : null,
       ['sending', 'done', 'paused'].includes(status) ? ago(created - 60) : null, status === 'done' ? ago(created - 240) : null, ago(created)],
   );
-  const names = ['S. Doekhie', 'R. Amatkarijo', 'A. Jagessar', 'M. Pengel', 'J. Lie', 'E. Sumter', 'K. Ramnarine', 'P. Soekhoe', 'L. Abena', 'D. Tjin', 'F. Bouterse', 'G. Mangal'];
+  const names = ['S. Doekhie', 'R. Amatkarijo', 'A. Kalloe', 'M. Vlijter', 'J. Lie', 'E. Sumter', 'K. Ramnarine', 'P. Soekhoe', 'L. Abena', 'D. Tjin', 'F. Mijnals', 'G. Mangal'];
   const dist = status === 'done' ? ['read', 'read', 'read', 'delivered', 'delivered', 'sent', 'failed', 'skipped'] : status === 'sending' ? ['read', 'delivered', 'pending', 'pending', 'queued', 'sent'] : ['pending'];
   await q(
     `INSERT INTO broadcast_recipients (broadcast_id, wa_id, name, params, status, skip_reason, sms_status, replied_at)
