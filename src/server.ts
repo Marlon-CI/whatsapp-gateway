@@ -21,6 +21,7 @@ import { broadcastRoutes } from './routes/broadcasts.js';
 import { chatbotRoutes } from './routes/chatbots.js';
 import { billingAdminRoutes, billingRoutes } from './routes/billing.js';
 import { reportRoutes } from './routes/reports.js';
+import { aiSettingsRoutes } from './routes/ai-settings.js';
 
 const WEB_DIST = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../web/dist');
 
@@ -46,7 +47,7 @@ export async function buildServer(ctx: AppContext, opts: { logger?: boolean } = 
     return { ok: true };
   });
 
-  for (const routes of [messageRoutes, templateRoutes, accountRoutes, teamRoutes, orgRoutes, inboxRoutes, broadcastRoutes, chatbotRoutes, billingRoutes, reportRoutes, billingAdminRoutes, adminRoutes, authRoutes, metaWebhookRoutes, ycloudWebhookRoutes, onboardingRoutes]) {
+  for (const routes of [messageRoutes, templateRoutes, accountRoutes, teamRoutes, orgRoutes, inboxRoutes, broadcastRoutes, chatbotRoutes, billingRoutes, reportRoutes, aiSettingsRoutes, billingAdminRoutes, adminRoutes, authRoutes, metaWebhookRoutes, ycloudWebhookRoutes, onboardingRoutes]) {
     await app.register(async (scope) => routes(scope, ctx));
   }
 

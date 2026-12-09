@@ -3,6 +3,22 @@ import type { AiResult, AiTurn, BotNode } from './bot-engine.js';
 
 export const AI_MODEL = 'claude-opus-5-5';
 
+/** Anthropic's price for AI_MODEL in US dollars per million tokens (checked 09-12-2026). Used to show Lucelence its AI cost per company. */
+export const AI_PRICE_PER_MTOK = { input: 4, output: 20, cacheWrite: 5, cacheRead: 0.2 };
+
+export interface AiUsage {
+  input_tokens: number;
+  output_tokens: number;
+  cache_read_tokens: number;
+  cache_write_tokens: number;
+}
+
+/** What one call cost, in millionths of a US dollar (dollars per million tokens = micro-dollars per token). */
+export function aiCostMicroUsd(u: AiUsage): number {
+  const p = AI_PRICE_PER_MTOK;
+  return Math.round(u.input_tokens * p.input + u.output_tokens * p.output + u.cache_write_tokens * p.cacheWrite + u.cache_read_tokens * p.cacheRead);
+}
+
 const HANDOVER_TOOL = {
   name: 'hand_over_to_colleague',
   description:
@@ -51,7 +67,7 @@ function toMessages(history: AiTurn[]): Anthropic.Beta.BetaMessageParam[] {
  * The AI agent add-on: one call to Claude per customer message. It answers from the company's
  * own instructions and knowledge, or hands the conversation to the inbox.
  */
-export function createAiAgent(opts: { apiKey: string; company: string; client?: Anthropic }) {
+export function createAiAgent(opts: { apiKey: string; company: string; client?: Anthropic; onUsage?: (u: AiUsage) => Promise<void> | void }) {
   const client = opts.client ?? new Anthropic({ apiKey: opts.apiKey, timeout: 60_000, maxRetries: 2 });
   return async (node: Extract<BotNode, { type: 'ai' }>, history: AiTurn[], vars: Record<string, unknown>): Promise<AiResult> => {
     const messages = toMessages(history);
@@ -68,6 +84,14 @@ export function createAiAgent(opts: { apiKey: string; company: string; client?: 
       tools: [HANDOVER_TOOL],
       messages,
     } as Anthropic.Beta.MessageCreateParamsNonStreaming);
+    if (opts.onUsage && res.usage) {
+      await opts.onUsage({
+        input_tokens: res.usage.input_tokens ?? 0,
+        output_tokens: res.usage.output_tokens ?? 0,
+        cache_read_tokens: res.usage.cache_read_input_tokens ?? 0,
+        cache_write_tokens: res.usage.cache_creation_input_tokens ?? 0,
+      });
+    }
 
     if (res.stop_reason === 'refusal') return { kind: 'handover', reason: 'The AI agent declined this question' };
     const tool = res.content.find((b): b is Anthropic.Beta.BetaToolUseBlock => b.type === 'tool_use' && b.name === HANDOVER_TOOL.name);
@@ -80,4 +104,25 @@ export function createAiAgent(opts: { apiKey: string; company: string; client?: 
     if (!text || res.stop_reason === 'max_tokens') return { kind: 'handover', reason: 'The AI agent had no answer' };
     return { kind: 'reply', text: text.slice(0, 4096) };
   };
+}
+
+/** Checks that a company's own Claude key works, without sending a message. Returns an error text, or null when it works. */
+export async function checkAiKey(apiKey: string): Promise<string | null> {
+  const client = new Anthropic({ apiKey, timeout: 20_000, maxRetries: 1 });
+  try {
+    await client.models.retrieve(AI_MODEL);
+    return null;
+  } catch (e) {
+    return aiKeyProblem(e) ?? 'The key could not be checked right now. Try again in a few minutes.';
+  }
+}
+
+/** A plain reason when an error means the company's own key cannot be used (wrong, no access, no credit). */
+export function aiKeyProblem(e: unknown): string | null {
+  if (e instanceof Anthropic.AuthenticationError) return 'Anthropic does not accept this key.';
+  if (e instanceof Anthropic.PermissionDeniedError) return `This key has no access to ${AI_MODEL}.`;
+  if (e instanceof Anthropic.NotFoundError) return `This key has no access to ${AI_MODEL}.`;
+  // Anthropic answers a request without credit with a 400 that names the credit balance.
+  if (e instanceof Anthropic.BadRequestError && /credit balance/i.test(e.message)) return 'The Anthropic account of this key has no credit left.';
+  return null;
 }

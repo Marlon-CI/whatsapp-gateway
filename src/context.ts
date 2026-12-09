@@ -14,6 +14,8 @@ export interface AppContext {
   queues: Queues;
   /** Replaces the Claude-backed AI agent, for tests and demos. */
   ai?: EngineDeps['ai'];
+  /** Replaces the check of a company's own Claude key (returns an error text, or null when it works), for tests. */
+  checkAiKey?: (apiKey: string) => Promise<string | null>;
   /** Replaces calls to the company's own system, for tests and demos. */
   callApi?: EngineDeps['callApi'];
 }

@@ -55,6 +55,7 @@ export function ClientDetail({ id }: { id: string }) {
         <Settings tenant={t} onSaved={reload} />
       </div>
       <ClientBilling tenant={t} onSaved={() => { reload(); void usage.reload(); }} />
+      <ClientAi id={t.id} />
       <Logins id={t.id} users={data.users} onChange={reload} />
       <Card title="API keys">
         {!data.api_keys.length ? <Empty>The client has not created API keys yet.</Empty> : (
@@ -148,7 +149,7 @@ function Settings({ tenant, onSaved }: { tenant: Detail['tenant']; onSaved: () =
         </Field>
         <label className="check">
           <input type="checkbox" checked={f.ai} onChange={(e) => { setF({ ...f, ai: e.target.checked }); setSaved(false); }} />
-          <span><strong>AI agent add-on</strong><span className="muted small"> Chatbot AI steps answer with Claude. Billed per AI answer (counted as ai_answers).</span></span>
+          <span><strong>AI agent add-on</strong><span className="muted small"> Chatbot AI steps answer with Claude. Monthly add-on fee with AI replies included; prices under AI agent below.</span></span>
         </label>
         <ErrorNote error={error} />
         {saved && <p className="note note-ok" role="status">Saved.</p>}
@@ -240,6 +241,84 @@ function ClientBilling({ tenant, onSaved }: { tenant: Detail['tenant']; onSaved:
           <button className="btn btn-primary" disabled={busy}>Save</button>
           <a className="btn btn-ghost" href={`#/invoices`}>Invoices</a>
         </div>
+      </form>
+    </Card>
+  );
+}
+
+interface AiDetail {
+  ai_agent: boolean;
+  own_key: { last4: string; status: 'ok' | 'failed'; error: string | null; failed_at: string | null; updated_at: string } | null;
+  prices: { addon_cents: number; included: number; answer_cents: number; own_addon_cents: number; own_answer_cents: number; limit: number | null };
+  custom: { addon_cents: number | null; included: number | null; answer_cents: number | null; own_addon_cents: number | null; own_answer_cents: number | null; limit: number | null };
+  usage: { answers: number; own_answers: number; handovers: number; calls: number; limit_hit: number; cost_microusd: number };
+}
+
+/** Lucelence admin: the client's AI use and cost this month, special AI prices, and its own Claude key. */
+function ClientAi({ id }: { id: string }) {
+  const { data, error, loading, reload } = useApi<AiDetail>(`/admin/tenants/${id}/ai`);
+  const blank = { addon: '', included: '', answer: '', ownAddon: '', own: '', limit: '' };
+  const [f, setF] = useState(blank);
+  const [saved, setSaved] = useState(false);
+  const dollars = (cents: number | null) => (cents === null ? '' : String(cents / 100));
+  useEffect(() => {
+    if (!data) return;
+    const c = data.custom;
+    setF({ addon: dollars(c.addon_cents), included: c.included === null ? '' : String(c.included), answer: dollars(c.answer_cents), ownAddon: dollars(c.own_addon_cents), own: dollars(c.own_answer_cents), limit: c.limit === null ? '' : String(c.limit) });
+  }, [data]);
+  const cents = (v: string) => (v === '' ? null : Math.round(Number(v) * 10000) / 100);
+  const whole = (v: string) => (v === '' ? null : Number(v));
+  const save = useSubmit(async () => {
+    await api(`/admin/tenants/${id}/billing`, {
+      method: 'PATCH',
+      body: { ai_custom: { addon_cents: whole(f.addon) === null ? null : Math.round(Number(f.addon) * 100), included: whole(f.included), answer_cents: cents(f.answer), own_addon_cents: whole(f.ownAddon) === null ? null : Math.round(Number(f.ownAddon) * 100), own_answer_cents: cents(f.own), limit: whole(f.limit) } },
+    });
+    setSaved(true);
+    void reload();
+  });
+  const removeKey = useSubmit(async () => {
+    if (!window.confirm('Remove the client’s own AI key? Their AI steps then run on Lucelence’s key, with the normal add-on prices.')) return;
+    await api(`/admin/tenants/${id}/ai-key`, { method: 'DELETE' });
+    void reload();
+  });
+  if (loading && !data) return <Card title="AI agent"><Loading /></Card>;
+  if (error || !data) return <Card title="AI agent"><ErrorNote error={error} /></Card>;
+  const p = data.prices;
+  const u = data.usage;
+  const ch = (k: keyof typeof blank) => (e: React.ChangeEvent<HTMLInputElement>) => { setF({ ...f, [k]: e.target.value }); setSaved(false); };
+  return (
+    <Card title="AI agent">
+      {!data.ai_agent && <p className="note note-info">The AI agent add-on is off for this client. Switch it on under Settings.</p>}
+      <div className="stats">
+        <Stat label="AI replies this month" value={(u.answers + u.own_answers).toLocaleString()} hint={data.own_key ? 'On the client’s own key' : `${p.included.toLocaleString()} included`} />
+        <Stat label="Hand-overs (free)" value={u.handovers.toLocaleString()} />
+        <Stat label="Anthropic cost to Lucelence" value={`$${(u.cost_microusd / 1_000_000).toFixed(2)}`} hint={data.own_key ? 'The client pays Anthropic itself' : 'Lucelence’s key, this month'} />
+        <Stat label="Monthly limit" value={p.limit === null ? 'None' : `${u.calls.toLocaleString()} / ${p.limit.toLocaleString()}`} hint={u.limit_hit ? `Reached: ${u.limit_hit} AI steps went to the inbox` : undefined} />
+      </div>
+      <h3 className="small">Client’s own AI key</h3>
+      {!data.own_key ? <p className="muted small">None. The client’s IT person or company admin can add one under API &amp; webhooks.</p> : (
+        <div className="row-actions">
+          <span><code>sk-ant-…{data.own_key.last4}</code> <StatusBadge status={data.own_key.status === 'ok' ? 'active' : 'failed'} /></span>
+          {data.own_key.error && <span className="muted small">{data.own_key.error}</span>}
+          <button type="button" className="btn btn-small btn-danger" disabled={removeKey.busy} onClick={() => void removeKey.submit()}>Remove key</button>
+        </div>
+      )}
+      <h3 className="small">Special AI prices for this client</h3>
+      <p className="muted small">Leave a field empty to use the plan’s price (shown in grey).</p>
+      <form className="form compact" onSubmit={save.submit}>
+        <div className="row">
+          <Field label="Add-on per month ($)"><input type="number" min="0" step="0.01" value={f.addon} onChange={ch('addon')} placeholder={data.custom.addon_cents === null ? `Plan: ${p.addon_cents / 100}` : ''} /></Field>
+          <Field label="AI replies included"><input type="number" min="0" step="1" value={f.included} onChange={ch('included')} placeholder={data.custom.included === null ? `Plan: ${p.included}` : ''} /></Field>
+          <Field label="Each extra AI reply ($)"><input type="number" min="0" step="0.001" value={f.answer} onChange={ch('answer')} placeholder={data.custom.answer_cents === null ? `Plan: ${p.answer_cents / 100}` : ''} /></Field>
+        </div>
+        <div className="row">
+          <Field label="Add-on with own AI ($)"><input type="number" min="0" step="0.01" value={f.ownAddon} onChange={ch('ownAddon')} placeholder={data.custom.own_addon_cents === null ? `Plan: ${p.own_addon_cents / 100}` : ''} /></Field>
+          <Field label="Each AI reply with own AI ($)"><input type="number" min="0" step="0.001" value={f.own} onChange={ch('own')} placeholder={data.custom.own_answer_cents === null ? `Plan: ${p.own_answer_cents / 100}` : ''} /></Field>
+          <Field label="AI limit a month"><input type="number" min="0" step="1" value={f.limit} onChange={ch('limit')} placeholder={data.custom.limit === null ? (p.limit === null ? 'Plan: no limit' : `Plan: ${p.limit}`) : ''} /></Field>
+        </div>
+        <ErrorNote error={save.error ?? removeKey.error} />
+        {saved && <p className="note note-ok" role="status">Saved. Counts from the next invoice.</p>}
+        <button className="btn btn-primary" disabled={save.busy}>Save AI prices</button>
       </form>
     </Card>
   );

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, dateTime } from '../api';
+import { api, dateTime, money } from '../api';
 import { useApi } from '../hooks';
 import { Card, Empty, ErrorNote, Field, Loading, OneTimeSecret, PageHeader, useSubmit } from '../ui';
 import { t } from '../i18n';
@@ -19,6 +19,7 @@ export function Developers() {
       <PageHeader title={t('API & webhooks')} sub="Connect your own systems: send messages with an API key, receive events on your webhook." />
       <ApiKeys />
       <Webhook />
+      <OwnAi />
       <Card title="Quick start">
         <pre className="code">{`curl -X POST ${location.origin}/v1/messages \\
   -H "Authorization: Bearer <your API key>" \\
@@ -106,6 +107,61 @@ function Webhook() {
         <div className="row">
           <button className="btn btn-primary" disabled={saving.busy}>Save</button>
           {data?.url && <button type="button" className="btn" disabled={rotating.busy} onClick={() => void rotating.submit()}>New signing secret</button>}
+        </div>
+      </form>
+    </Card>
+  );
+}
+
+interface AiSettings {
+  ai_agent: boolean;
+  model: string;
+  own_key: { last4: string; status: 'ok' | 'failed'; error: string | null; failed_at: string | null; updated_at: string } | null;
+  own_key_prices: { addon_cents: number; per_reply_cents: number };
+  usage: { answers: number; own_answers: number; handovers: number };
+}
+
+/** The company's own Claude key for the AI agent. Saved encrypted; only the last 4 characters are shown. */
+function OwnAi() {
+  const { data, error, loading, reload } = useApi<AiSettings>('/v1/ai-settings');
+  const [key, setKey] = useState('');
+  const save = useSubmit(async () => {
+    await api('/v1/ai-settings/key', { method: 'PUT', body: { api_key: key } });
+    setKey('');
+    void reload();
+  });
+  const drop = useSubmit(async () => {
+    if (!window.confirm(t('Remove your own AI key? The AI agent then runs on Lucelence’s AI again, with the normal add-on prices.'))) return;
+    await api('/v1/ai-settings/key', { method: 'DELETE' });
+    void reload();
+  });
+  if (loading && !data) return <Card title={t('Your own AI (Claude)')}><Loading /></Card>;
+  if (error || !data) return <Card title={t('Your own AI (Claude)')}><ErrorNote error={error} /></Card>;
+  const k = data.own_key;
+  return (
+    <Card title={t('Your own AI (Claude)')}>
+      <p className="muted">
+        {t('The AI agent in your chatbots uses Claude. You can use Lucelence’s AI (part of the AI add-on), or connect your own Anthropic account. Anthropic then bills you directly, and on your ChatShout invoice you pay the add-on fee ({fee} a month) plus {price} per AI reply.', {
+          fee: money(data.own_key_prices.addon_cents),
+          price: `$${(data.own_key_prices.per_reply_cents / 100).toFixed(3).replace(/0$/, '')}`,
+        })}
+      </p>
+      {!data.ai_agent && <p className="note note-info">{t('The AI agent add-on is off. Ask Lucelence to switch it on.')}</p>}
+      {k && (
+        <p className={`note ${k.status === 'ok' ? 'note-ok' : 'note-error'}`} role="status">
+          {k.status === 'ok'
+            ? t('Your own key ending in {last4} is in use.', { last4: k.last4 })
+            : t('Your own key ending in {last4} does not work: {error} The AI hands chats to your colleagues until you save a working key.', { last4: k.last4, error: k.error ?? '' })}
+        </p>
+      )}
+      <form className="form" onSubmit={save.submit}>
+        <Field label={k ? t('Replace the key') : t('Anthropic API key')} hint={t('Starts with sk-ant-. Create it at console.anthropic.com under API keys. We check it before saving and store it encrypted.')}>
+          <input type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder="sk-ant-…" required />
+        </Field>
+        <ErrorNote error={save.error ?? drop.error} />
+        <div className="row">
+          <button className="btn btn-primary" disabled={save.busy}>{save.busy ? t('Checking…') : t('Check and save')}</button>
+          {k && <button type="button" className="btn btn-danger" disabled={drop.busy} onClick={() => void drop.submit()}>{t('Remove key')}</button>}
         </div>
       </form>
     </Card>
