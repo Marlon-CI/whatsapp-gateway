@@ -244,6 +244,12 @@ async function route(method: string, url: URL, headers: Record<string, string>, 
       const rec = data.recipients[scope]?.[id] ?? [];
       return { status: 200, body: '﻿number,name,status,replied\n' + rec.map((r) => `${r.wa_id},${r.name},${r.status},${r.replied ? 'yes' : 'no'}`).join('\n') };
     }
+    if (path === '/v1/messages/failed.csv') {
+      const seen = new Set<string>();
+      const rows = (data.messages[scope] ?? []).filter((m) => m.direction === 'outbound' && m.status === 'failed' && !seen.has(m.contact_wa_id) && seen.add(m.contact_wa_id));
+      const q = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+      return { status: 200, body: '\ufeffnumber,failed_at,reason,error_code,send_by_sms,message\n' + rows.map((m) => [m.contact_wa_id, m.created_at, m.failure?.reason ?? '', m.failure?.code ?? '', m.failure?.sms === false ? 'no' : 'yes', m.payload?.text?.body ?? `Template ${m.payload?.template?.name ?? ''}`].map((x) => q(String(x))).join(',')).join('\n') };
+    }
     if (path === '/v1/reports/messages.csv') {
       return { status: 200, body: '﻿date,direction,number,type,status\n' + (data.messages[scope] ?? []).map((m) => `${m.created_at},${m.direction},${m.contact_wa_id},${m.type},${m.status}`).join('\n') };
     }

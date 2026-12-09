@@ -76,6 +76,21 @@ describe.skipIf(!DB_URL)('office scope', () => {
     const msgs = (await app.inject({ method: 'GET', url: '/v1/messages', headers: u })).json();
     expect(msgs.data.map((m: any) => m.contact_wa_id)).toEqual(['5922']);
 
+    // Failed messages: the reason in the list, and a CSV per office to send them by SMS.
+    await db.query(
+      `INSERT INTO messages (tenant_id, phone_number_id, direction, contact_wa_id, type, payload, status, error) VALUES
+        ($1, '22', 'outbound', '5923', 'text', '{"text":{"body":"Your claim, is ready"}}', 'failed', '[{"code":131026,"title":"Message undeliverable"}]'),
+        ($1, '11', 'outbound', '5973', 'text', '{"text":{"body":"SR only"}}', 'failed', '[{"code":131026}]')`,
+      [tenant.id],
+    );
+    const failed = (await app.inject({ method: 'GET', url: '/v1/messages?status=failed', headers: u })).json();
+    expect(failed.data[0].failure).toMatchObject({ code: 131026, sms: true });
+    const csv = await app.inject({ method: 'GET', url: '/v1/messages/failed.csv', headers: u });
+    expect(csv.statusCode).toBe(200);
+    expect(csv.body).toContain('5923,');
+    expect(csv.body).toContain('"Your claim, is ready"');
+    expect(csv.body).not.toContain('5973');
+
     const gov = (await app.inject({ method: 'GET', url: '/v1/overview', headers: ga })).json();
     expect(gov.phone_numbers).toHaveLength(2);
     expect(gov.usage.gateway_fees.total_cents).toBeGreaterThan(0);

@@ -130,7 +130,7 @@ for (const [m1, m2, f] of [['2026-10-01', '2026-11-01', 0.9], ['2026-11-01', '20
 // Make recent API messages look realistic in the message log
 await q(`UPDATE messages SET payload = jsonb_build_object('type','template','template', jsonb_build_object('name', payload->'template'->>'name','language',jsonb_build_object('code', CASE WHEN phone_number_id IN ($2,$3) THEN 'en' WHEN phone_number_id=$4 THEN 'pap' ELSE 'nl' END)))
           WHERE tenant_id=$1`, [A.id, nGY.phone_number_id, nTT.phone_number_id, nCW.phone_number_id]);
-await q(`UPDATE messages SET error = '{"code":131026,"title":"Message undeliverable","message":"Receiver is not on WhatsApp"}' WHERE status='failed'`);
+await q(`UPDATE messages SET error = (CASE WHEN r < 0.6 THEN '[{"code":131026,"title":"Message undeliverable"}]' WHEN r < 0.75 THEN '[{"code":131049,"title":"This message was not delivered to maintain healthy ecosystem engagement."}]' WHEN r < 0.85 THEN '[{"code":131047,"title":"Re-engagement message"}]' WHEN r < 0.93 THEN '[{"code":131050,"title":"User has stopped marketing messages"}]' ELSE '[{"code":131056,"title":"Pair rate limit hit"}]' END)::jsonb FROM (SELECT id AS mid, random() AS r FROM messages WHERE status='failed') x WHERE messages.id = x.mid`);
 // Inbound counters
 await q(`INSERT INTO usage_counters (tenant_id, month, metric, count) VALUES ($1,'2026-11-01','ai_answers',412),($1,'2026-12-01','ai_answers',138)`, [A.id]);
 

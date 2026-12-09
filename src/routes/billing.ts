@@ -14,6 +14,13 @@ const actor = (req: FastifyRequest) => (req.user ? `user:${req.user.id}` : 'api_
 const thisMonth = () => new Date().toISOString().slice(0, 7);
 const prevMonth = (d = new Date()) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 1)).toISOString().slice(0, 7);
 
+/** YCloud companies get Meta's charges on the ChatShout invoice; Meta-direct companies pay Meta themselves. */
+async function metaOnInvoice(ctx: AppContext, tenantId: string, lines?: { description: string }[]) {
+  return (lines ?? []).some((l) => l.description.startsWith('WhatsApp charges by Meta'))
+    || (await tenantProvider(ctx.db, tenantId, ctx.config.MESSAGING_PROVIDER)) === 'ycloud'
+    || !!(await ctx.db.query("SELECT 1 FROM waba_accounts WHERE tenant_id = $1 AND provider = 'ycloud' LIMIT 1", [tenantId])).rowCount;
+}
+
 /** What a company sees under Billing: its plan, this month so far, invoices and prepaid bundles. */
 export async function billingRoutes(app: FastifyInstance, ctx: AppContext) {
   const db = ctx.db;
@@ -54,8 +61,7 @@ export async function billingRoutes(app: FastifyInstance, ctx: AppContext) {
       },
       estimate,
       // YCloud companies get Meta's charges on the ChatShout invoice; Meta-direct companies pay Meta themselves.
-      meta_charges_on_invoice: (await tenantProvider(db, req.tenantId!, ctx.config.MESSAGING_PROVIDER)) === 'ycloud'
-        || !!(await db.query("SELECT 1 FROM waba_accounts WHERE tenant_id = $1 AND provider = 'ycloud' LIMIT 1", [req.tenantId])).rowCount,
+      meta_charges_on_invoice: await metaOnInvoice(ctx, req.tenantId!),
       credit_requests: office ? [] : requests.rows,
       bundles: t.billing_mode === 'prepaid' && !office ? bundleOptions(t) : [],
       office_scope: office ? { own_invoice: estimate.length > 0 } : null,
@@ -92,7 +98,7 @@ export async function billingRoutes(app: FastifyInstance, ctx: AppContext) {
       [req.params.id, req.tenantId, req.user?.office_id ?? null],
     );
     if (!rows[0]) return reply.code(404).send({ error: 'not_found' });
-    return rows[0];
+    return { ...rows[0], meta_charges_on_invoice: await metaOnInvoice(ctx, rows[0].tenant_id, rows[0].lines) };
   });
 
   /** A prepaid company asks for a bundle; Lucelence approves it after payment. */
@@ -231,7 +237,7 @@ export async function billingAdminRoutes(app: FastifyInstance, ctx: AppContext) 
       [req.params.id],
     );
     if (!rows[0]) return reply.code(404).send({ error: 'not_found' });
-    return rows[0];
+    return { ...rows[0], meta_charges_on_invoice: await metaOnInvoice(ctx, rows[0].tenant_id, rows[0].lines) };
   });
 
   app.post('/admin/invoices/generate', async (req, reply) => {

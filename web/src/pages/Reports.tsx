@@ -50,16 +50,16 @@ export function Reports({ me }: { me: Me }) {
   const [csvError, setCsvError] = useState<string | null>(null);
 
   // A download through fetch, so it carries the same sign-in (and act-as company) as the page.
-  const downloadCsv = async () => {
+  const downloadCsv = async (path = '/v1/reports/messages.csv', name = 'chatshout-messages') => {
     setCsvError(null);
     try {
-      const res = await fetch(`/v1/reports/messages.csv?${q}`, {
+      const res = await fetch(`${path}?${q}`, {
         credentials: 'same-origin',
         headers: { 'X-Requested-With': 'gateway', ...(getActAs() ? { 'X-Tenant-Id': getActAs()!.id } : {}) },
       });
       if (!res.ok) throw new Error(`Download failed (${res.status})`);
       const url = URL.createObjectURL(await res.blob());
-      const a = Object.assign(document.createElement('a'), { href: url, download: `chatshout-messages-${range.from}-${range.to}.csv` });
+      const a = Object.assign(document.createElement('a'), { href: url, download: `${name}-${range.from}-${range.to}.csv` });
       a.click();
       URL.revokeObjectURL(url);
     } catch (e) {
@@ -70,7 +70,12 @@ export function Reports({ me }: { me: Me }) {
   const multiOffice = (offices.data?.data.length ?? 0) > 1;
   return (
     <>
-      <PageHeader title={t('Reports')} sub={t('What was sent, what customers read, and how fast your team answers.')} action={<button className="btn" onClick={() => void downloadCsv()}>{t('Download CSV')}</button>} />
+      <PageHeader title={t('Reports')} sub={t('What was sent, what customers read, and how fast your team answers.')} action={
+          <div className="header-actions">
+            <button className="btn" onClick={() => void downloadCsv('/v1/messages/failed.csv', 'chatshout-failed')} title={t('One row per number, with the reason and the message text, ready to send by SMS through SMSShout.')}>{t('Failed numbers (for SMS)')}</button>
+            <button className="btn" onClick={() => void downloadCsv()}>{t('Download CSV')}</button>
+          </div>
+        } />
       <div className="filters" role="group" aria-label={t('Period')}>
         <div className="segmented">
           {PRESETS.map(([k, label]) => (
