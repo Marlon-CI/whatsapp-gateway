@@ -12,8 +12,9 @@ interface OverviewData {
   usage: {
     month: string;
     metrics: Record<string, number>;
-    gateway_fees: { currency: string; monthly_fee_cents: number; message_fees_cents: number; total_cents: number; per_message_fee_cents: number; lines?: { description: string; amount_cents: number }[] };
+    gateway_fees: { currency: string; monthly_fee_cents: number; message_fees_cents: number; total_cents: number; per_message_fee_cents: number; lines?: { description: string; amount_cents: number }[] } | null;
   };
+  bill_note?: string | null;
 }
 
 export function Overview() {
@@ -37,7 +38,7 @@ export function Overview() {
       <Card title="Messages, last 14 days">
         <DailyChart daily={data.daily} />
       </Card>
-      <div className="grid-2">
+      <div className={fees || data.bill_note ? 'grid-2' : ''}>
         <Card title="WhatsApp numbers">
           {data.phone_numbers.length === 0 ? (
             <Empty>No number connected yet. Ask your account manager for an onboarding link.</Empty>
@@ -53,8 +54,8 @@ export function Overview() {
             </ul>
           )}
         </Card>
-        <Card title="This month's bill">
-          {fees.lines ? (
+        {(fees || data.bill_note) && <Card title="This month's bill">
+          {!fees ? <p className="muted">{t(data.bill_note ?? '')}</p> : fees.lines ? (
             <dl className="kv">
               {fees.lines.map((l, i) => <Fragment key={i}><dt>{l.description}</dt><dd>{money(l.amount_cents, fees.currency)}</dd></Fragment>)}
               <dt><strong>{t('Total so far')}</strong></dt><dd><strong>{money(fees.total_cents, fees.currency)}</strong></dd>
@@ -66,11 +67,11 @@ export function Overview() {
             <dt><strong>Total so far</strong></dt><dd><strong>{money(fees.total_cents, fees.currency)}</strong></dd>
           </dl>
           )}
-          <p className="muted small">
+          {fees && <p className="muted small">
             WhatsApp's own message charges are billed to you by Meta.
             {metaBillable.length > 0 && <> Meta-billable so far: {metaBillable.map(([k, v]) => `${v} ${k.split(':')[1]}`).join(', ')}.</>}
-          </p>
-        </Card>
+          </p>}
+        </Card>}
       </div>
     </>
   );

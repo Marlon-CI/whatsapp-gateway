@@ -43,6 +43,28 @@ const EN: Record<string, string> = {
 export const PERMISSION_LABELS = Object.fromEntries(Object.entries(EN).filter(([k]) => k.includes('.')));
 
 const NL: Record<string, string> = {
+  // Office scope, Company IT, templates per office, chatbots per office (remarks 09-12-2026)
+  'Company IT': 'IT-medewerker',
+  Office: 'Vestiging',
+  'All templates': 'Alle sjablonen',
+  'For all offices': 'Voor alle vestigingen',
+  'Who can use it': 'Wie het mag gebruiken',
+  'Your office is on the group invoice. Your group admin sees the bill.': 'Uw vestiging staat op de groepsfactuur. Uw groepsbeheerder ziet de rekening.',
+  'Your plan has chatbots per office: each chatbot belongs to one office (country).': 'Uw abonnement heeft chatbots per vestiging: elke chatbot hoort bij één vestiging (land).',
+  'The office (country) this chatbot works for.': 'De vestiging (het land) waarvoor deze chatbot werkt.',
+  'Included in the monthly fee. Empty = unlimited': 'Inbegrepen in het maandbedrag. Leeg = onbeperkt',
+  'Chatbots per office: the number counts per office (country)': 'Chatbots per vestiging: het aantal telt per vestiging (land)',
+  'Unlimited chatbots, per office.': 'Onbeperkt chatbots, per vestiging.',
+  'Unlimited chatbots.': 'Onbeperkt chatbots.',
+  'Chatbots only with the add-on ({price} a month).': 'Chatbots alleen met de add-on ({price} per maand).',
+  '{n} chatbots per office included in the price.': '{n} chatbots per vestiging inbegrepen in de prijs.',
+  '{n} chatbots included in the price.': '{n} chatbots inbegrepen in de prijs.',
+  'What your file should look like': 'Zo ziet uw bestand eruit',
+  'One row per person. The first row holds the column names; you choose the names yourself.': 'Eén rij per persoon. De eerste rij bevat de kolomnamen; die kiest u zelf.',
+  'A column with the WhatsApp number. Local numbers get the country code of your office (597 for Suriname); spaces, dashes and + are fine.': 'Een kolom met het WhatsApp-nummer. Lokale nummers krijgen de landcode van uw vestiging (597 voor Suriname); spaties, streepjes en + mogen.',
+  'Optional: a name column, columns for the values in the template ({{1}}, {{2}}, ...), and a consent column (ja/nee or yes/no) for marketing.': 'Optioneel: een kolom met de naam, kolommen voor de waarden in het sjabloon ({{1}}, {{2}}, ...) en een kolom toestemming (ja/nee) voor marketing.',
+  'Excel (.xlsx) or CSV. Duplicate numbers are sent once.': 'Excel (.xlsx) of CSV. Dubbele nummers krijgen één bericht.',
+  'Download example file': 'Voorbeeldbestand downloaden',
   // Shell and sign-in
   'Sign in': 'Inloggen',
   'Signing in…': 'Bezig met inloggen…',
@@ -100,7 +122,6 @@ const NL: Record<string, string> = {
   'Invite user': 'Gebruiker toevoegen',
   Name: 'Naam',
   Role: 'Rol',
-  Office: 'Vestiging',
   'Last sign-in': 'Laatst ingelogd',
   Active: 'Actief',
   Add: 'Toevoegen',

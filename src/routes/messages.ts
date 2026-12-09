@@ -38,7 +38,7 @@ export async function messageRoutes(app: FastifyInstance, ctx: AppContext) {
       }
     }
     if (!(await hasCredit(ctx.db, tenantId))) return reply.code(402).send({ error: 'no_credit', message: 'Your prepaid messages are used up. Ask for a new bundle under Billing.' });
-    const sender = await resolveSender(ctx.db, ctx.config.ENCRYPTION_KEY, tenantId, body.phone_number_id);
+    const sender = await resolveSender(ctx.db, ctx.config.ENCRYPTION_KEY, tenantId, body.phone_number_id, req.user?.office_id ?? null);
     if (!sender) return reply.code(409).send({ error: 'no_whatsapp_number', message: 'Connect a WhatsApp number before sending.' });
 
     const to = body.to.replace(/^\+/, '');
@@ -63,8 +63,9 @@ export async function messageRoutes(app: FastifyInstance, ctx: AppContext) {
     const { rows } = await ctx.db.query(
       `SELECT id, direction, wa_message_id, contact_wa_id, type, payload, status, error, pricing_category,
               client_reference, created_at, updated_at
-         FROM messages WHERE id = $1 AND tenant_id = $2`,
-      [req.params.id, req.tenantId],
+         FROM messages WHERE id = $1 AND tenant_id = $2
+          AND ($3::uuid IS NULL OR phone_number_id IN (SELECT phone_number_id FROM phone_numbers WHERE office_id = $3))`,
+      [req.params.id, req.tenantId, req.user?.office_id ?? null],
     );
     return rows[0] ?? reply.code(404).send({ error: 'not_found' });
   });
@@ -82,8 +83,9 @@ export async function messageRoutes(app: FastifyInstance, ctx: AppContext) {
             AND ($4::text IS NULL OR contact_wa_id = $4)
             AND ($5::text IS NULL OR direction = $5)
             AND ($6::text IS NULL OR status = $6)
+            AND ($7::uuid IS NULL OR phone_number_id IN (SELECT phone_number_id FROM phone_numbers WHERE office_id = $7))
           ORDER BY created_at DESC LIMIT $3`,
-        [req.tenantId, before, limit, req.query.contact?.replace(/^\+/, '') || null, req.query.direction || null, req.query.status || null],
+        [req.tenantId, before, limit, req.query.contact?.replace(/^\+/, '') || null, req.query.direction || null, req.query.status || null, req.user?.office_id ?? null],
       );
       return { data: rows };
     },

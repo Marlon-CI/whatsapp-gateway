@@ -2,7 +2,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { timingSafeEqual } from 'node:crypto';
 import type { Db } from './db.js';
 import { sha256 } from './lib/crypto.js';
-import { PERMISSIONS, SCOPE_PERMISSION, scopesFor } from './permissions.js';
+import { IT_OPEN_SCOPES, PERMISSIONS, SCOPE_PERMISSION, scopesFor } from './permissions.js';
 import { SESSION_COOKIE, sessionUser, type SessionUser } from './sessions.js';
 
 declare module 'fastify' {
@@ -61,7 +61,7 @@ export function requireTenant(db: Db, scope: string) {
     }
     if (!user.tenant_id) return reply.code(401).send({ error: 'unauthorized' });
     const needed = SCOPE_PERMISSION[scope];
-    if (needed === undefined || (needed !== null && !user.permissions.includes(needed))) {
+    if (needed === undefined || (needed !== null && !user.permissions.includes(needed)) || (needed === null && user.role === 'company_it' && !IT_OPEN_SCOPES.has(scope))) {
       return reply.code(403).send({ error: 'missing_permission', permission: needed ?? scope });
     }
     const scopes = scopesFor(user.permissions);

@@ -229,6 +229,7 @@ function NewBroadcast() {
           <strong>{fileName || t('Choose an Excel (.xlsx) or CSV file')}</strong>
           <span className="muted small">{sheet ? t('{n} rows, columns: {cols}', { n: sheet.rows.length.toLocaleString(), cols: sheet.columns.join(', ') }) : t('The first row must hold the column names.')}</span>
         </label>
+        {!sheet && <SampleList />}
       </Card>
       {sheet && (
         <>
@@ -472,5 +473,34 @@ function BroadcastDetail({ id, me }: { id: string; me: Me }) {
         <p className="muted small">{t('Shows the latest 100. The report has everyone.')}</p>
       </Card>
     </>
+  );
+}
+
+/** What the spreadsheet should look like: one row per person, column names in the first row. */
+const SAMPLE_ROWS = [
+  ['Naam', 'Nummer', 'Polisnummer', 'Bedrag', 'Toestemming'],
+  ['Shirley Doekhie', '8812345', 'AU-2291847', 'SRD 612,50', 'ja'],
+  ['Anand Jagessar', '+597 712-3987', 'AU-2290012', 'SRD 488,00', 'ja'],
+  ['Marcia Pengel', '5978456123', 'AU-2288734', 'SRD 1.050,00', 'nee'],
+];
+function SampleList() {
+  const csv = '\uFEFF' + SAMPLE_ROWS.map((r) => r.join(';')).join('\n') + '\n';
+  return (
+    <div className="sample-list">
+      <p className="small"><strong>{t('What your file should look like')}</strong></p>
+      <div className="table-wrap">
+        <table className="table table-compact">
+          <thead><tr>{SAMPLE_ROWS[0]!.map((c) => <th key={c}>{c}</th>)}</tr></thead>
+          <tbody>{SAMPLE_ROWS.slice(1).map((r) => <tr key={r[0]}>{r.map((c, i) => <td key={i}>{c}</td>)}</tr>)}</tbody>
+        </table>
+      </div>
+      <ul className="muted small">
+        <li>{t('One row per person. The first row holds the column names; you choose the names yourself.')}</li>
+        <li>{t('A column with the WhatsApp number. Local numbers get the country code of your office (597 for Suriname); spaces, dashes and + are fine.')}</li>
+        <li>{t('Optional: a name column, columns for the values in the template ({{1}}, {{2}}, ...), and a consent column (ja/nee or yes/no) for marketing.')}</li>
+        <li>{t('Excel (.xlsx) or CSV. Duplicate numbers are sent once.')}</li>
+      </ul>
+      <a className="btn btn-small" href={`data:text/csv;charset=utf-8,${encodeURIComponent(csv)}`} download="chatshout-voorbeeldlijst.csv">{t('Download example file')}</a>
+    </div>
   );
 }

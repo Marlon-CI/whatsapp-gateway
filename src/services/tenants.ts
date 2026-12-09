@@ -14,13 +14,13 @@ export interface SenderNumber {
 }
 
 /** Finds the number a tenant sends from: the one asked for, else its default, else its first. */
-export async function resolveSender(db: Db, encryptionKey: string, tenantId: string, phoneNumberId?: string): Promise<SenderNumber | null> {
+export async function resolveSender(db: Db, encryptionKey: string, tenantId: string, phoneNumberId?: string, officeId: string | null = null): Promise<SenderNumber | null> {
   const { rows } = await db.query<{ phone_number_id: string; waba_id: string; business_token_enc: string | null; provider: Provider; e164: string | null }>(
     `SELECT p.phone_number_id, w.waba_id, w.business_token_enc, w.provider, p.e164
        FROM phone_numbers p JOIN waba_accounts w ON w.id = p.waba_account_id
-      WHERE p.tenant_id = $1 AND ($2::text IS NULL OR p.phone_number_id = $2)
+      WHERE p.tenant_id = $1 AND ($2::text IS NULL OR p.phone_number_id = $2) AND ($3::uuid IS NULL OR p.office_id = $3)
       ORDER BY p.is_default DESC, p.created_at ASC LIMIT 1`,
-    [tenantId, phoneNumberId ?? null],
+    [tenantId, phoneNumberId ?? null, officeId],
   );
   const r = rows[0];
   if (!r) return null;

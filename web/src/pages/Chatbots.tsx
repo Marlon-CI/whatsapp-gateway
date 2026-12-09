@@ -18,7 +18,7 @@ interface BotNode {
 interface Flow { start: string | null; nodes: BotNode[] }
 interface Bot {
   id: string; name: string; phone_number_id: string | null; enabled: boolean; trigger: 'new_conversation' | 'keyword';
-  keywords: string[]; language: 'nl' | 'en' | 'pap' | 'es'; flow: Flow; updated_at: string;
+  keywords: string[]; language: 'nl' | 'en' | 'pap' | 'es'; flow: Flow; updated_at: string; office_id: string | null;
 }
 interface BotRow extends Omit<Bot, 'flow'> { steps: number; chats_30d: number; solved_30d: number; handover_30d: number; office_name: string | null }
 interface Office { id: string; name: string; phone_numbers: { phone_number_id: string; display_phone: string }[] }
@@ -105,7 +105,7 @@ export function Chatbots({ me, id }: { me: Me; id?: string }) {
 }
 
 function BotList({ me }: { me: Me }) {
-  const { data, error, loading } = useApi<{ data: BotRow[]; ai_agent: boolean; ai_configured: boolean }>('/v1/chatbots');
+  const { data, error, loading } = useApi<{ data: BotRow[]; ai_agent: boolean; ai_configured: boolean; per_office?: boolean }>('/v1/chatbots');
   const [name, setName] = useState('');
   const [err, setErr] = useState<string | null>(null);
   const edit = can(me, 'chatbots.manage');
@@ -120,6 +120,7 @@ function BotList({ me }: { me: Me }) {
   return (
     <>
       <PageHeader title={t('Chatbots')} sub={t('Answer common questions day and night, collect details, and hand the customer to the right department.')} />
+      {data?.per_office && <p className="note note-info">{t('Your plan has chatbots per office: each chatbot belongs to one office (country).')}</p>}
       {data && (
         <p className={`note ${data.ai_agent ? 'note-ok' : 'note-info'}`}>
           {data.ai_agent ? t('The AI agent add-on is on for your company.') : t('The AI agent add-on is off. AI steps hand the customer to a colleague. Ask Lucelence to switch it on.')}
@@ -170,7 +171,7 @@ function Builder({ id, me }: { id: string; me: Me }) {
   const depts = useApi<{ data: Dept[] }>('/v1/departments');
   const flowsApi = useApi<{ data: { id: string; name: string; status: string }[] }>('/v1/whatsapp-flows');
   const [flow, setFlow] = useState<Flow | null>(null);
-  const [meta, setMeta] = useState<Pick<Bot, 'name' | 'phone_number_id' | 'trigger' | 'keywords' | 'language'> | null>(null);
+  const [meta, setMeta] = useState<Pick<Bot, 'name' | 'phone_number_id' | 'trigger' | 'keywords' | 'language' | 'office_id'> | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [panel, setPanel] = useState<'edit' | 'test' | 'settings'>('settings');
   const [dirty, setDirty] = useState(false);
@@ -181,7 +182,7 @@ function Builder({ id, me }: { id: string; me: Me }) {
   useEffect(() => {
     if (bot) {
       setFlow(bot.flow);
-      setMeta({ name: bot.name, phone_number_id: bot.phone_number_id, trigger: bot.trigger, keywords: bot.keywords, language: bot.language });
+      setMeta({ name: bot.name, phone_number_id: bot.phone_number_id, trigger: bot.trigger, keywords: bot.keywords, language: bot.language, office_id: bot.office_id ?? null });
       setDirty(false);
     }
   }, [bot]);
@@ -305,6 +306,14 @@ function Builder({ id, me }: { id: string; me: Me }) {
               <Field label={t('Name')}>
                 <input value={meta.name} disabled={!edit} maxLength={120} onChange={(e) => { setMeta({ ...meta, name: e.target.value }); setDirty(true); }} />
               </Field>
+              {!me.user.office_id && (
+                <Field label={t('Office')} hint={t('The office (country) this chatbot works for.')}>
+                  <select value={meta.office_id ?? ''} disabled={!edit} onChange={(e) => { setMeta({ ...meta, office_id: e.target.value || null }); setDirty(true); }}>
+                    <option value="">{t('All offices')}</option>
+                    {(offices.data?.data ?? []).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+                  </select>
+                </Field>
+              )}
               <Field label={t('WhatsApp number')}>
                 <select value={meta.phone_number_id ?? ''} disabled={!edit} onChange={(e) => { setMeta({ ...meta, phone_number_id: e.target.value || null }); setDirty(true); }}>
                   <option value="">{t('All numbers')}</option>

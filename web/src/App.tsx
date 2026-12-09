@@ -153,8 +153,15 @@ function Shell({ me: realMe, onLogout, locale, onLocale }: { me: Me; onLogout: (
     ? { ...realMe, tenant: actAs, office: null, user: { ...realMe.user, tenant_id: actAs.id, office_id: null, permissions: Object.keys(PERMISSION_LABELS) } }
     : realMe;
   const operator = me.user.role === 'operator' && !actAs;
+  // Company IT connects the company's own systems: it only needs API keys and webhooks.
+  const it = me.user.role === 'company_it';
   const nav: NavItem[] = operator
     ? [{ path: 'clients', label: t('Clients') }, { path: 'invoices', label: t('Invoices') }, { path: 'plans', label: t('Plans') }, { path: 'account', label: t('Account') }]
+    : it
+    ? [
+        ...(can(me, 'api.manage') ? [{ path: 'developers', label: t('API & webhooks') }] : []),
+        { path: 'account', label: t('Account') },
+      ]
     : [
         { path: 'overview', label: t('Overview') },
         ...(can(me, 'inbox.reply') ? [{ path: 'inbox', label: t('Inbox') }] : []),
@@ -192,7 +199,7 @@ function Shell({ me: realMe, onLogout, locale, onLocale }: { me: Me; onLogout: (
       messages: <Messages />,
       reports: <Reports me={me} />,
       billing: <Billing key={route.join('/')} sub={route.slice(1)} />,
-      templates: <Templates canEdit={can(me, 'templates.manage')} />,
+      templates: <Templates canEdit={can(me, 'templates.manage')} me={me} />,
       setup: <Setup me={me} />,
       offices: <Offices me={me} />,
       team: <Team me={me} />,

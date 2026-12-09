@@ -37,7 +37,7 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   return body as T;
 }
 
-export type Role = 'operator' | 'company_admin' | 'company_user';
+export type Role = 'operator' | 'company_admin' | 'company_user' | 'company_it';
 export interface Me {
   user: {
     id: string;
@@ -60,6 +60,7 @@ export const ROLE_LABEL: Record<Role, string> = {
   operator: 'Lucelence admin',
   company_admin: 'Company admin',
   company_user: 'Company user',
+  company_it: 'Company IT',
 };
 
 export const money = (cents: number, currency = 'USD') =>

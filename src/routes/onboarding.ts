@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import type { AppContext } from '../context.js';
-import { connectWhatsApp, verifyOnboardingToken } from '../services/onboarding.js';
+import { connectWhatsApp, readOnboardingToken, verifyOnboardingToken } from '../services/onboarding.js';
 import { connectSchema } from './admin.js';
 import { GraphError } from '../lib/graph.js';
 import { tenantProvider } from '../services/tenants.js';
@@ -41,12 +41,12 @@ export async function onboardingRoutes(app: FastifyInstance, ctx: AppContext) {
   });
 
   app.post<{ Querystring: { token?: string } }>('/onboarding/complete', async (req, reply) => {
-    const tenantId = req.query.token ? verifyOnboardingToken(ctx.config.ENCRYPTION_KEY, req.query.token) : null;
-    if (!tenantId) return reply.code(403).send({ error: 'invalid_token' });
+    const tok = req.query.token ? readOnboardingToken(ctx.config.ENCRYPTION_KEY, req.query.token) : null;
+    if (!tok) return reply.code(403).send({ error: 'invalid_token' });
     const parsed = connectSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'invalid_request', issues: parsed.error.issues });
     try {
-      return await connectWhatsApp(ctx, tenantId, parsed.data, 'onboarding_link');
+      return await connectWhatsApp(ctx, tok.tenantId, { ...parsed.data, ...(tok.officeId ? { office_id: tok.officeId } : {}) }, 'onboarding_link');
     } catch (err) {
       req.log.error({ err }, 'Embedded Signup completion failed');
       const message = err instanceof GraphError ? err.message : 'Could not finish connecting. Please contact support.';

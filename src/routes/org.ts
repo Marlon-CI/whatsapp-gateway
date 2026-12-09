@@ -176,7 +176,8 @@ export async function orgRoutes(app: FastifyInstance, ctx: AppContext) {
 
   /** A one-day link that opens Meta's Embedded Signup for this company, for the "Set up WhatsApp" screen. */
   app.post('/v1/onboarding-link', { preHandler: requireTenant(db, 'offices:manage') }, async (req) => {
-    const token = createOnboardingToken(ctx.config.ENCRYPTION_KEY, req.tenantId!, 24 * 3600);
+    // An office admin's link puts the new number in their own office.
+    const token = createOnboardingToken(ctx.config.ENCRYPTION_KEY, req.tenantId!, 24 * 3600, Date.now(), officeScope(req));
     await audit(db, actor(req), 'onboarding_link.created', req.tenantId!, null);
     return { url: `${ctx.config.PUBLIC_BASE_URL}/onboarding?token=${encodeURIComponent(token)}`, expires_in_hours: 24 };
   });
@@ -220,8 +221,9 @@ export async function orgRoutes(app: FastifyInstance, ctx: AppContext) {
            FROM audit_log a
            LEFT JOIN users u ON a.actor LIKE 'user:%' AND u.id::text = substring(a.actor from 6)
           WHERE a.tenant_id = $1 AND ($2::bigint IS NULL OR a.id < $2) AND ($3::text IS NULL OR a.action LIKE $3 || '%')
+            AND ($5::uuid IS NULL OR u.office_id = $5)
           ORDER BY a.id DESC LIMIT $4`,
-        [req.tenantId, before, req.query.action || null, limit],
+        [req.tenantId, before, req.query.action || null, limit, officeScope(req)],
       );
       return { data: rows, next: rows.length === limit ? String(rows[rows.length - 1].id) : null };
     },

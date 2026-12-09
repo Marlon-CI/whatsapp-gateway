@@ -13,6 +13,7 @@ export interface PlanRow {
   included_messages: number;
   overage_cents: string;
   max_chatbots: number | null;
+  chatbots_per_office?: boolean;
   addon_chatbots: number;
   chatbot_addon_cents: number;
   multi_country: boolean;
@@ -46,7 +47,7 @@ function PlanEditor({ plan, onSaved }: { plan: PlanRow; onSaved: () => void }) {
   const init = () => ({
     name: plan.name, fee: d(plan.monthly_fee_cents), included: String(plan.included_messages), overage: d(plan.overage_cents),
     bots: plan.max_chatbots === null ? '' : String(plan.max_chatbots), addonBots: String(plan.addon_chatbots), addon: d(plan.chatbot_addon_cents),
-    multi: plan.multi_country, offices: String(plan.included_offices), office: d(plan.extra_office_cents),
+    perOffice: !!plan.chatbots_per_office, multi: plan.multi_country, offices: String(plan.included_offices), office: d(plan.extra_office_cents),
     numbers: String(plan.included_numbers), number: d(plan.extra_number_cents), ai: d(plan.ai_answer_cents), active: plan.active,
   });
   const [f, setF] = useState(init);
@@ -61,7 +62,7 @@ function PlanEditor({ plan, onSaved }: { plan: PlanRow; onSaved: () => void }) {
       method: 'PUT',
       body: {
         name: f.name, monthly_fee_cents: c(f.fee), included_messages: Number(f.included), overage_cents: Number(f.overage) * 100,
-        max_chatbots: f.bots === '' ? null : Number(f.bots), addon_chatbots: Number(f.addonBots), chatbot_addon_cents: c(f.addon),
+        max_chatbots: f.bots === '' ? null : Number(f.bots), chatbots_per_office: f.perOffice, addon_chatbots: Number(f.addonBots), chatbot_addon_cents: c(f.addon),
         multi_country: f.multi, included_offices: Number(f.offices), extra_office_cents: c(f.office),
         included_numbers: Number(f.numbers), extra_number_cents: c(f.number), ai_answer_cents: Number(f.ai) * 100, active: f.active,
       },
@@ -73,6 +74,12 @@ function PlanEditor({ plan, onSaved }: { plan: PlanRow; onSaved: () => void }) {
     <Card title={plan.name} action={<span className="plan-price">{money(plan.monthly_fee_cents)}<span className="muted small"> / {t('month')}</span></span>}>
       <p className="muted small">
         {t('{n} messages included, then {price} a message', { n: plan.included_messages.toLocaleString(), price: unit(Number(plan.overage_cents), 'USD') })}
+        {'. '}
+        {plan.max_chatbots === null
+          ? t(plan.chatbots_per_office ? 'Unlimited chatbots, per office.' : 'Unlimited chatbots.')
+          : plan.max_chatbots === 0
+            ? t('Chatbots only with the add-on ({price} a month).', { price: money(plan.chatbot_addon_cents) })
+            : t(plan.chatbots_per_office ? '{n} chatbots per office included in the price.' : '{n} chatbots included in the price.', { n: plan.max_chatbots })}
       </p>
       <form className="form compact" onSubmit={submit}>
         <Field label={t('Name')}><input value={f.name} onChange={set('name')} required /></Field>
@@ -82,7 +89,7 @@ function PlanEditor({ plan, onSaved }: { plan: PlanRow; onSaved: () => void }) {
           <Field label={t('Each extra message ($)')}><input type="number" min="0" step="0.001" value={f.overage} onChange={set('overage')} /></Field>
         </div>
         <div className="row">
-          <Field label={t('Chatbots')} hint={t('Empty = unlimited')}><input type="number" min="0" step="1" value={f.bots} onChange={set('bots')} /></Field>
+          <Field label={t('Chatbots')} hint={t('Included in the monthly fee. Empty = unlimited')}><input type="number" min="0" step="1" value={f.bots} onChange={set('bots')} /></Field>
           <Field label={t('Chatbots with add-on')}><input type="number" min="0" step="1" value={f.addonBots} onChange={set('addonBots')} /></Field>
           <Field label={t('Add-on price ($)')}><input type="number" min="0" step="0.01" value={f.addon} onChange={set('addon')} /></Field>
         </div>
@@ -95,6 +102,7 @@ function PlanEditor({ plan, onSaved }: { plan: PlanRow; onSaved: () => void }) {
           <Field label={t('Extra number ($)')}><input type="number" min="0" step="0.01" value={f.number} onChange={set('number')} /></Field>
           <Field label={t('AI answer ($)')}><input type="number" min="0" step="0.001" value={f.ai} onChange={set('ai')} /></Field>
         </div>
+        <label className="check"><input type="checkbox" checked={f.perOffice} onChange={set('perOffice')} /><span>{t('Chatbots per office: the number counts per office (country)')}</span></label>
         <label className="check"><input type="checkbox" checked={f.multi} onChange={set('multi')} /><span>{t('Offices in more countries')}</span></label>
         <label className="check"><input type="checkbox" checked={f.active} onChange={set('active')} /><span>{t('Can be chosen for new clients')}</span></label>
         <ErrorNote error={error} />

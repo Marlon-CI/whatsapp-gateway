@@ -20,12 +20,15 @@ export async function billingRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get('/v1/billing', { preHandler: requireTenant(db, 'billing:read') }, async (req) => {
     const t = (await billingTenant(db, req.tenantId!))!;
+    // An office admin sees only their own office: its messages, and its invoice when the office is billed separately.
+    const office = req.user?.office_id ?? null;
     const month = thisMonth();
     const { start, end } = monthRange(month);
     const [sent, bots, offices, numbers, requests] = await Promise.all([
       db.query<{ n: number }>(
-        "SELECT count(*)::int AS n FROM messages WHERE tenant_id = $1 AND direction = 'outbound' AND status IN ('accepted', 'sent', 'delivered', 'read') AND created_at >= $2 AND created_at < $3",
-        [req.tenantId, start, end],
+        `SELECT count(*)::int AS n FROM messages WHERE tenant_id = $1 AND direction = 'outbound' AND status IN ('accepted', 'sent', 'delivered', 'read') AND created_at >= $2 AND created_at < $3
+            AND ($4::uuid IS NULL OR phone_number_id IN (SELECT phone_number_id FROM phone_numbers WHERE office_id = $4))`,
+        [req.tenantId, start, end, office],
       ),
       db.query<{ n: number }>('SELECT count(*)::int AS n FROM chatbots WHERE tenant_id = $1 AND enabled', [req.tenantId]),
       db.query<{ n: number }>('SELECT count(*)::int AS n FROM offices WHERE tenant_id = $1', [req.tenantId]),
@@ -36,7 +39,8 @@ export async function billingRoutes(app: FastifyInstance, ctx: AppContext) {
         [req.tenantId],
       ),
     ]);
-    const estimate = await buildMonthlyInvoices(db, req.tenantId!, month, ctx.config.META_CHARGES_MARKUP_PCT);
+    const allEstimates = await buildMonthlyInvoices(db, req.tenantId!, month, ctx.config.META_CHARGES_MARKUP_PCT);
+    const estimate = office ? allEstimates.filter((i) => i.office_id === office) : allEstimates;
     return {
       tenant: { name: t.name, currency: t.currency, billing_mode: t.billing_mode, chatbot_addon: t.chatbot_addon, ai_agent: t.ai_agent, prepaid_balance: t.prepaid_balance, billing_email: t.billing_email, billing_address: t.billing_address },
       plan: t.plan,
@@ -52,8 +56,9 @@ export async function billingRoutes(app: FastifyInstance, ctx: AppContext) {
       // YCloud companies get Meta's charges on the ChatShout invoice; Meta-direct companies pay Meta themselves.
       meta_charges_on_invoice: (await tenantProvider(db, req.tenantId!, ctx.config.MESSAGING_PROVIDER)) === 'ycloud'
         || !!(await db.query("SELECT 1 FROM waba_accounts WHERE tenant_id = $1 AND provider = 'ycloud' LIMIT 1", [req.tenantId])).rowCount,
-      credit_requests: requests.rows,
-      bundles: t.billing_mode === 'prepaid' ? bundleOptions(t) : [],
+      credit_requests: office ? [] : requests.rows,
+      bundles: t.billing_mode === 'prepaid' && !office ? bundleOptions(t) : [],
+      office_scope: office ? { own_invoice: estimate.length > 0 } : null,
     };
   });
 
@@ -71,7 +76,7 @@ export async function billingRoutes(app: FastifyInstance, ctx: AppContext) {
     const { rows } = await db.query(
       `SELECT i.id, i.number, i.kind, i.period_start, i.period_end, i.status, i.currency, i.total_cents, i.issued_at, i.due_at, i.paid_at, o.name AS office_name
          FROM invoices i LEFT JOIN offices o ON o.id = i.office_id
-        WHERE i.tenant_id = $1 AND i.status <> 'draft' AND ($2::uuid IS NULL OR i.office_id = $2 OR i.office_id IS NULL)
+        WHERE i.tenant_id = $1 AND i.status <> 'draft' AND ($2::uuid IS NULL OR i.office_id = $2)
         ORDER BY i.created_at DESC`,
       [req.tenantId, req.user?.office_id ?? null],
     );
@@ -83,8 +88,8 @@ export async function billingRoutes(app: FastifyInstance, ctx: AppContext) {
     const { rows } = await db.query(
       `SELECT i.*, o.name AS office_name, t.name AS tenant_name, t.billing_address, t.billing_email
          FROM invoices i JOIN tenants t ON t.id = i.tenant_id LEFT JOIN offices o ON o.id = i.office_id
-        WHERE i.id = $1 AND i.tenant_id = $2 AND i.status <> 'draft'`,
-      [req.params.id, req.tenantId],
+        WHERE i.id = $1 AND i.tenant_id = $2 AND i.status <> 'draft' AND ($3::uuid IS NULL OR i.office_id = $3)`,
+      [req.params.id, req.tenantId, req.user?.office_id ?? null],
     );
     if (!rows[0]) return reply.code(404).send({ error: 'not_found' });
     return rows[0];
@@ -94,6 +99,7 @@ export async function billingRoutes(app: FastifyInstance, ctx: AppContext) {
   app.post('/v1/credit-requests', { preHandler: requireTenant(db, 'billing:write') }, async (req, reply) => {
     const parsed = z.object({ messages: z.number().int().min(100).max(1_000_000), note: z.string().max(500).optional() }).safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'invalid_request', issues: parsed.error.issues });
+    if (req.user?.office_id) return reply.code(403).send({ error: 'group_admin_only', message: 'Your group admin asks for bundles.' });
     const t = (await billingTenant(db, req.tenantId!))!;
     if (t.billing_mode !== 'prepaid') return reply.code(409).send({ error: 'not_prepaid', message: 'Your company pays monthly afterwards; bundles are for prepaid companies.' });
     const open = await db.query("SELECT 1 FROM credit_requests WHERE tenant_id = $1 AND status = 'requested'", [req.tenantId]);
@@ -122,6 +128,7 @@ export async function billingAdminRoutes(app: FastifyInstance, ctx: AppContext) 
     included_messages: z.number().int().min(0),
     overage_cents: z.number().min(0).max(1000),
     max_chatbots: z.number().int().min(0).nullable(),
+    chatbots_per_office: z.boolean().default(false),
     addon_chatbots: z.number().int().min(0),
     chatbot_addon_cents: z.number().int().min(0),
     multi_country: z.boolean(),
@@ -140,10 +147,10 @@ export async function billingAdminRoutes(app: FastifyInstance, ctx: AppContext) 
     const { rows } = await db.query(
       `UPDATE plans SET name = $2, monthly_fee_cents = $3, included_messages = $4, overage_cents = $5, max_chatbots = $6, addon_chatbots = $7,
               chatbot_addon_cents = $8, multi_country = $9, included_offices = $10, extra_office_cents = $11, included_numbers = $12,
-              extra_number_cents = $13, ai_answer_cents = $14, active = $15
+              extra_number_cents = $13, ai_answer_cents = $14, active = $15, chatbots_per_office = $16
         WHERE id = $1 RETURNING *`,
       [req.params.id, p.name, p.monthly_fee_cents, p.included_messages, p.overage_cents, p.max_chatbots, p.addon_chatbots, p.chatbot_addon_cents,
-        p.multi_country, p.included_offices, p.extra_office_cents, p.included_numbers, p.extra_number_cents, p.ai_answer_cents, p.active],
+        p.multi_country, p.included_offices, p.extra_office_cents, p.included_numbers, p.extra_number_cents, p.ai_answer_cents, p.active, p.chatbots_per_office],
     );
     if (!rows[0]) return reply.code(404).send({ error: 'not_found' });
     await audit(db, who(req), 'plan.updated', null, { id: req.params.id, ...p });
