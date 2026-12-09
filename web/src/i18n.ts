@@ -43,6 +43,16 @@ const EN: Record<string, string> = {
 export const PERMISSION_LABELS = Object.fromEntries(Object.entries(EN).filter(([k]) => k.includes('.')));
 
 const NL: Record<string, string> = {
+  // Help page (user manual)
+  Help: 'Help',
+  'The full ChatShout manual, for every user type.': 'De volledige ChatShout-handleiding, voor elke soort gebruiker.',
+  'The ChatShout manual, showing what matters for you: {who}.': 'De ChatShout-handleiding, met wat voor u van belang is: {who}.',
+  'Search the manual': 'Zoeken in de handleiding',
+  'Also show parts for other user types': 'Ook delen voor andere soorten gebruikers tonen',
+  Contents: 'Inhoud',
+  'Who can do what': 'Wie mag wat',
+  'Nothing found for “{q}”.': 'Niets gevonden voor “{q}”.',
+  Feature: 'Functie',
   // Office scope, Company IT, templates per office, chatbots per office (remarks 09-12-2026)
   'Company IT': 'IT-medewerker',
   Office: 'Vestiging',

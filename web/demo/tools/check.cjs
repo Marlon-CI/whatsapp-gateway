@@ -1,11 +1,11 @@
 const { chromium } = require('playwright');
 const file = process.argv[2];
 const routes = {
-  operator: ['clients', 'invoices', 'plans', 'account'],
-  sandra: ['overview', 'inbox', 'broadcasts', 'chatbots', 'messages', 'reports', 'templates', 'replies', 'setup', 'offices', 'team', 'audit', 'developers', 'billing', 'account'],
+  operator: ['clients', 'invoices', 'plans', 'help', 'account'],
+  sandra: ['overview', 'inbox', 'broadcasts', 'chatbots', 'messages', 'reports', 'templates', 'replies', 'setup', 'offices', 'team', 'audit', 'developers', 'billing', 'help', 'help/broadcast-send', 'account'],
   ravi: ['overview', 'inbox', 'broadcasts', 'team', 'offices', 'reports'],
-  priya: ['overview', 'inbox', 'broadcasts', 'messages', 'reports', 'templates'],
-  roy: ['developers', 'account'],
+  priya: ['overview', 'inbox', 'broadcasts', 'messages', 'reports', 'templates', 'help'],
+  roy: ['developers', 'help', 'account'],
   jerry: ['overview', 'billing', 'chatbots', 'offices'],
 };
 (async () => {
