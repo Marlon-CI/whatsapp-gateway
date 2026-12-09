@@ -10,6 +10,8 @@ export interface Plan {
   included_messages: number;
   overage_cents: string; // numeric from Postgres
   max_chatbots: number | null;
+  /** The chatbot limit counts per office (country), and every bot belongs to one office. */
+  chatbots_per_office?: boolean;
   addon_chatbots: number;
   chatbot_addon_cents: number;
   multi_country: boolean;

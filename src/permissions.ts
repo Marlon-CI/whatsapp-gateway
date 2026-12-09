@@ -19,14 +19,19 @@ export const PERMISSIONS = [
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
-export const CLIENT_ROLES = ['company_admin', 'company_user'] as const;
+export const CLIENT_ROLES = ['company_admin', 'company_user', 'company_it'] as const;
 export type ClientRole = (typeof CLIENT_ROLES)[number];
 export type Role = 'operator' | ClientRole;
 
 export const ROLE_DEFAULTS: Record<ClientRole, readonly Permission[]> = {
   company_admin: PERMISSIONS,
   company_user: ['inbox.reply', 'broadcasts.send', 'reports.view'],
+  // Company IT connects the company's own systems: API keys and webhooks, nothing else.
+  company_it: ['api.manage'],
 };
+
+/** Routes every company member may use (null permission) that Company IT may use too. */
+export const IT_OPEN_SCOPES = new Set(['org:read']);
 
 export function effectivePermissions(role: Role, overrides: Record<string, boolean> | null | undefined): Permission[] {
   if (role === 'operator') return [...PERMISSIONS];

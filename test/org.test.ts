@@ -98,7 +98,9 @@ describe.skipIf(!DB_URL)('offices and departments', () => {
     expect(me.user.permissions).toContain('audit.view');
     expect(me.office.name).toBe('Guyana');
     const trail = (await app.inject({ method: 'GET', url: '/v1/audit', headers: u2 })).json();
-    expect(trail.data.map((a: any) => a.action)).toContain('office.created');
+    // Someone tied to an office sees only what people of that office did, not the group admin's changes.
+    expect(trail.data.map((a: any) => a.action)).toContain('user.login');
+    expect(trail.data.map((a: any) => a.action)).not.toContain('office.created');
     expect(trail.data[0].actor_name).toBeTruthy();
 
     // Language preference.

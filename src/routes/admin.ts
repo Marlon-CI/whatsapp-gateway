@@ -10,6 +10,7 @@ import { GraphError } from '../lib/graph.js';
 import { usageReport } from './account.js';
 import { buildMonthlyInvoices } from '../services/billing.js';
 import { createUser, DuplicateEmailError, newUserSchema } from '../services/users.js';
+import { getSettings, metaMarkup, saveSettings } from '../services/settings.js';
 
 const uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
 
@@ -129,7 +130,7 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext) {
     );
     // Fees so far: what the plan's invoice for this month would be today; older clients without a plan keep their own fees.
     for (const t of rows) {
-      const inv = await buildMonthlyInvoices(ctx.db, t.id, month, ctx.config.META_CHARGES_MARKUP_PCT);
+      const inv = await buildMonthlyInvoices(ctx.db, t.id, month, await metaMarkup(ctx.db, ctx.config));
       t.fees_cents = inv.length ? inv.reduce((a, i) => a + i.total_cents, 0) : t.monthly_fee_cents + Math.round(t.sent * Number(t.per_message_fee_cents));
     }
     const revenue = rows.reduce((sum: number, t: any) => sum + (t.status === 'active' ? t.fees_cents : 0), 0);
@@ -207,11 +208,27 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext) {
     if (!ctx.ycloud) return { configured: false };
     try {
       const b = await ctx.ycloud.balance();
-      return { configured: true, amount: b.amount, currency: b.currency, low: b.amount < ctx.config.YCLOUD_LOW_BALANCE_USD, threshold: ctx.config.YCLOUD_LOW_BALANCE_USD };
+      const threshold = (await getSettings(ctx.db, ctx.config)).ycloud_low_balance_usd;
+      return { configured: true, amount: b.amount, currency: b.currency, low: b.amount < threshold, threshold };
     } catch (err) {
       if (err instanceof GraphError) return reply.code(502).send({ configured: true, error: 'ycloud_error', message: err.message });
       throw err;
     }
+  });
+
+  /** Lucelence-wide settings: margin on Meta's charges and the low YCloud balance warning. */
+  app.get('/admin/settings', async () => getSettings(ctx.db, ctx.config));
+  app.put('/admin/settings', async (req, reply) => {
+    const parsed = z
+      .object({ meta_markup_pct: z.number().min(0).max(100).optional(), ycloud_low_balance_usd: z.number().min(0).max(100000).optional() })
+      .strict()
+      .safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: 'invalid_request', issues: parsed.error.issues });
+    const by = req.user ? `user:${req.user.id}` : 'admin';
+    const before = await getSettings(ctx.db, ctx.config);
+    await saveSettings(ctx.db, parsed.data, by);
+    await audit(ctx.db, by, 'settings.updated', null, { before, after: parsed.data });
+    return getSettings(ctx.db, ctx.config);
   });
 
   app.get<{ Params: { id: string }; Querystring: { month?: string } }>('/admin/tenants/:id/usage', async (req, reply) => {

@@ -11,6 +11,7 @@ import { broadcastTick, smsShoutSender } from './services/broadcasts.js';
 import { processSend } from './workers/send.js';
 import { processDelivery } from './workers/deliver.js';
 import { checkYCloudBalance } from './services/ycloud-balance.js';
+import { metaMarkup } from './services/settings.js';
 
 const config = loadConfig();
 const db = createDb(config.DATABASE_URL);
@@ -45,7 +46,7 @@ const ticker = new Worker(
   async (job) => {
     if (job.name === 'invoices') {
       const d = new Date();
-      return generateMonthlyInvoices(db, new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 1)).toISOString().slice(0, 7), undefined, config.META_CHARGES_MARKUP_PCT);
+      return generateMonthlyInvoices(db, new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 1)).toISOString().slice(0, 7), undefined, await metaMarkup(db, config));
     }
     if (job.name === 'ycloud-balance') return checkYCloudBalance(ctx);
     return broadcastTick(ctx, { sendSms });

@@ -20,6 +20,7 @@ interface BillingData {
   tenant: { name: string; currency: string; billing_mode: 'postpaid' | 'prepaid'; chatbot_addon: boolean; ai_agent: boolean; prepaid_balance: number; billing_email: string | null; billing_address: string | null };
   plan: Plan | null;
   month: string;
+  office_scope?: { own_invoice: boolean } | null;
   meta_charges_on_invoice?: boolean;
   usage: {
     sent: number; chatbots_on: number; chatbot_limit: number | null; offices: number; numbers: number;
@@ -50,12 +51,13 @@ function BillingHome() {
   return (
     <>
       <PageHeader title={t('Billing')} sub={t('Your plan, this month so far, and your invoices.')} />
+      {data.office_scope && !data.office_scope.own_invoice && <p className="note note-info">{t('Your office is on the group invoice. Your group admin sees the bill.')}</p>}
       <div className="stats">
         <Stat label={t('Plan')} value={plan?.name ?? t('No plan yet')} hint={plan ? t('{fee} a month', { fee: money(plan.monthly_fee_cents, cur) }) : undefined} />
         <Stat label={t('Sent in {month}', { month: monthName })} value={usage.sent.toLocaleString()} />
         {prepaid ? (
           <Stat label={t('Prepaid messages left')} value={tn.prepaid_balance.toLocaleString()} hint={tn.prepaid_balance + Math.max(0, (plan?.included_messages ?? 0) - usage.sent) < 200 ? t('Running low: request a bundle below.') : plan && usage.sent < plan.included_messages ? t('Used after your {n} included messages this month.', { n: plan.included_messages.toLocaleString() }) : undefined} />
-        ) : (
+        ) : data.office_scope && !data.office_scope.own_invoice ? null : (
           <Stat label={t('Estimate this month')} value={money(estimateTotal, cur)} hint={t('Final amount on your invoice after the month ends.')} />
         )}
       </div>

@@ -4,21 +4,26 @@ import { audit } from '../db.js';
 import { encrypt } from '../lib/crypto.js';
 
 /** Signed, expiring onboarding links let a client connect WhatsApp without an account in the portal yet. */
-export function createOnboardingToken(secret: string, tenantId: string, ttlSeconds = 7 * 24 * 3600, now = Date.now()): string {
-  const body = Buffer.from(JSON.stringify({ t: tenantId, exp: Math.floor(now / 1000) + ttlSeconds })).toString('base64url');
+export function createOnboardingToken(secret: string, tenantId: string, ttlSeconds = 7 * 24 * 3600, now = Date.now(), officeId: string | null = null): string {
+  const body = Buffer.from(JSON.stringify({ t: tenantId, exp: Math.floor(now / 1000) + ttlSeconds, ...(officeId ? { o: officeId } : {}) })).toString('base64url');
   const sig = createHmac('sha256', secret).update(`onboarding.${body}`).digest('base64url');
   return `${body}.${sig}`;
 }
 
 export function verifyOnboardingToken(secret: string, token: string, now = Date.now()): string | null {
+  return readOnboardingToken(secret, token, now)?.tenantId ?? null;
+}
+
+/** The company, and the office a new number goes to (when an office admin made the link). */
+export function readOnboardingToken(secret: string, token: string, now = Date.now()): { tenantId: string; officeId: string | null } | null {
   const [body, sig] = token.split('.');
   if (!body || !sig) return null;
   const expected = Buffer.from(createHmac('sha256', secret).update(`onboarding.${body}`).digest('base64url'));
   const given = Buffer.from(sig);
   if (expected.length !== given.length || !timingSafeEqual(expected, given)) return null;
   try {
-    const { t, exp } = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
-    return typeof t === 'string' && exp * 1000 > now ? t : null;
+    const { t, exp, o } = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
+    return typeof t === 'string' && exp * 1000 > now ? { tenantId: t, officeId: typeof o === 'string' ? o : null } : null;
   } catch {
     return null;
   }

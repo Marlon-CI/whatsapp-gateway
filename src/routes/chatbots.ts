@@ -67,6 +67,12 @@ export async function chatbotRoutes(app: FastifyInstance, ctx: AppContext) {
     return rows[0];
   }
 
+  /** An office of this company, or null. */
+  async function officeOf(tenantId: string, id: string | null | undefined): Promise<string | null> {
+    if (!id) return null;
+    return (await db.query('SELECT 1 FROM offices WHERE id = $1 AND tenant_id = $2', [id, tenantId])).rowCount ? id : null;
+  }
+
   app.get('/v1/chatbots', { preHandler: requireTenant(db, 'chatbots:read') }, async (req) => {
     const { rows } = await db.query(
       `SELECT b.id, b.name, b.phone_number_id, b.office_id, o.name AS office_name, b.enabled, b.trigger, b.keywords, b.language, b.updated_at,
@@ -79,21 +85,22 @@ export async function chatbotRoutes(app: FastifyInstance, ctx: AppContext) {
         ORDER BY b.created_at`,
       [req.tenantId, req.user?.office_id ?? null],
     );
-    const t = await db.query<{ ai_agent: boolean; own_key: string | null }>(
-      'SELECT t.ai_agent, k.status AS own_key FROM tenants t LEFT JOIN tenant_ai_keys k ON k.tenant_id = t.id WHERE t.id = $1',
+    const t = await db.query<{ ai_agent: boolean; per_office: boolean | null; own_key: string | null }>(
+      `SELECT t.ai_agent, p.chatbots_per_office AS per_office, k.status AS own_key
+         FROM tenants t LEFT JOIN plans p ON p.id = t.plan_id LEFT JOIN tenant_ai_keys k ON k.tenant_id = t.id WHERE t.id = $1`,
       [req.tenantId],
     );
     const own = t.rows[0]?.own_key ?? null;
-    return { data: rows, ai_agent: !!t.rows[0]?.ai_agent, ai_configured: !!(ctx.ai || ctx.config.ANTHROPIC_API_KEY || own === 'ok'), ai_own_key: own };
+    return { data: rows, ai_agent: !!t.rows[0]?.ai_agent, per_office: !!t.rows[0]?.per_office, ai_configured: !!(ctx.ai || ctx.config.ANTHROPIC_API_KEY || own === 'ok'), ai_own_key: own };
   });
 
   app.post('/v1/chatbots', { preHandler: requireTenant(db, 'chatbots:write') }, async (req, reply) => {
-    const parsed = z.object({ name: z.string().trim().min(1).max(120), phone_number_id: z.string().max(40).nullable().optional() }).safeParse(req.body);
+    const parsed = z.object({ name: z.string().trim().min(1).max(120), phone_number_id: z.string().max(40).nullable().optional(), office_id: uuid.nullable().optional() }).safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'invalid_request', issues: parsed.error.issues });
     const t = await db.query<{ name: string }>('SELECT name FROM tenants WHERE id = $1', [req.tenantId]);
     const { rows } = await db.query(
       `INSERT INTO chatbots (tenant_id, office_id, name, phone_number_id, flow, created_by) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
-      [req.tenantId, req.user?.office_id ?? null, parsed.data.name, parsed.data.phone_number_id ?? null, starterFlow(t.rows[0]?.name ?? 'us'), req.user?.id ?? null],
+      [req.tenantId, req.user?.office_id ?? (await officeOf(req.tenantId!, parsed.data.office_id)), parsed.data.name, parsed.data.phone_number_id ?? null, starterFlow(t.rows[0]?.name ?? 'us'), req.user?.id ?? null],
     );
     await audit(db, actor(req), 'chatbot.created', req.tenantId!, { id: rows[0].id, name: parsed.data.name });
     return reply.code(201).send(rows[0]);
@@ -114,17 +121,25 @@ export async function chatbotRoutes(app: FastifyInstance, ctx: AppContext) {
     const trigger = b.trigger ?? bot.trigger;
     const keywords = b.keywords ?? bot.keywords;
     if (enabled && !flow.start) return reply.code(409).send({ error: 'no_start_step', message: 'Choose a start step before switching the bot on.' });
+    const officeId: string | null = req.user?.office_id ?? (b.office_id !== undefined ? b.office_id : bot.office_id);
     if (enabled && !bot.enabled) {
       const t = await billingTenant(db, req.tenantId!);
+      const perOffice = !!t?.plan?.chatbots_per_office;
+      if (perOffice && !officeId) {
+        return reply.code(409).send({ error: 'office_required', message: 'Choose the office (country) this chatbot is for before switching it on.' });
+      }
       const limit = t ? chatbotLimit(t) : null;
       if (limit !== null) {
-        const on = (await db.query<{ n: number }>('SELECT count(*)::int AS n FROM chatbots WHERE tenant_id = $1 AND enabled AND id <> $2', [req.tenantId, bot.id])).rows[0]!.n;
+        const on = (await db.query<{ n: number }>(
+          'SELECT count(*)::int AS n FROM chatbots WHERE tenant_id = $1 AND enabled AND id <> $2 AND (NOT $3::boolean OR office_id = $4)',
+          [req.tenantId, bot.id, perOffice, officeId],
+        )).rows[0]!.n;
         if (on >= limit) {
           return reply.code(409).send({
             error: 'plan_limit',
             message: limit === 0
               ? `Chatbots are not in the ${t!.plan!.name} plan. Ask Lucelence for the chatbot add-on or a bigger plan.`
-              : `Your ${t!.plan!.name} plan allows ${limit} chatbot(s) switched on at the same time. Switch another one off first, or ask Lucelence for a bigger plan.`,
+              : `Your ${t!.plan!.name} plan allows ${limit} chatbot(s) switched on at the same time${perOffice ? ' per office' : ''}. Switch another one off first, or ask Lucelence for a bigger plan.`,
           });
         }
       }
@@ -149,7 +164,7 @@ export async function chatbotRoutes(app: FastifyInstance, ctx: AppContext) {
       [
         bot.id, b.name ?? bot.name,
         b.phone_number_id !== undefined ? b.phone_number_id : bot.phone_number_id,
-        req.user?.office_id ?? (b.office_id !== undefined ? b.office_id : bot.office_id),
+        officeId,
         enabled, trigger, keywords, flow, b.language ?? bot.language,
       ],
     );

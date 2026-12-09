@@ -12,6 +12,7 @@ interface Message {
   payload: any;
   status: string;
   error: any;
+  failure?: { code: number | null; reason: string; sms: boolean } | null;
   pricing_category: string | null;
   client_reference: string | null;
   created_at: string;
@@ -68,7 +69,7 @@ export function Messages() {
                   <td><span className={`dir dir-${m.direction}`} title={m.direction === 'inbound' ? 'Received' : 'Sent'}>{m.direction === 'inbound' ? '↙' : '↗'}</span></td>
                   <td className="nowrap">+{m.contact_wa_id}</td>
                   <td className="truncate">{preview(m)}</td>
-                  <td><StatusBadge status={m.status} /></td>
+                  <td><StatusBadge status={m.status} />{m.failure && <div className="small muted">{t(m.failure.reason)}</div>}</td>
                 </tr>
               ))}
             </tbody>
@@ -89,7 +90,12 @@ export function Messages() {
             {open.client_reference && <><dt>Your reference</dt><dd>{open.client_reference}</dd></>}
           </dl>
           <p className="bubble">{preview(open)}</p>
-          {open.error && <ErrorNote error={open.error.message ?? JSON.stringify(open.error)} />}
+          {open.failure ? (
+            <div className="note note-warn">
+              <b>{t('Why it failed')}:</b> {t(open.failure.reason)}{open.failure.code ? ` (${t('code')} ${open.failure.code})` : ''}
+              <div className="small">{open.failure.sms ? t('You can send this message by SMS instead: Reports, "Failed numbers (for SMS)".') : t('Do not send this by SMS: the customer asked not to get these messages.')}</div>
+            </div>
+          ) : open.error && <ErrorNote error={open.error.message ?? JSON.stringify(open.error)} />}
           <details><summary>Raw payload</summary><pre>{JSON.stringify(open.payload, null, 2)}</pre></details>
           <button className="btn" onClick={() => { setOpen(null); setFilters({ contact: open.contact_wa_id, direction: '', status: '' }); }}>
             Show conversation with this contact

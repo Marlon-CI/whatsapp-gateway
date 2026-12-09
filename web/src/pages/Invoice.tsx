@@ -8,6 +8,7 @@ export interface InvoiceFull {
   id: string;
   number: string;
   kind: 'monthly' | 'bundle';
+  meta_charges_on_invoice?: boolean;
   status: string;
   currency: string;
   period_start: string | null;
@@ -84,7 +85,9 @@ export function InvoiceView({ path, back }: { path: string; back: string }) {
           <tfoot><tr><th colSpan={3} className="right">{t('Total')}</th><th className="right num">{money(inv.total_cents, inv.currency)}</th></tr></tfoot>
         </table>
         <p className="small muted">
-          {t("WhatsApp's own conversation charges are billed to you directly by Meta and are not part of this invoice.")}
+          {inv.kind === 'bundle' ? null : inv.meta_charges_on_invoice
+            ? t('Meta’s charges for your WhatsApp messages are included in this invoice.')
+            : t("WhatsApp's own conversation charges are billed to you directly by Meta and are not part of this invoice.")}
         </p>
       </article>
     </>

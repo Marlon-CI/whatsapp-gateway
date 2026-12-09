@@ -7,8 +7,10 @@ import { generateApiKey } from '../lib/crypto.js';
 import { destroyUserSessions } from '../sessions.js';
 import { createUser, DuplicateEmailError, newUserSchema } from '../services/users.js';
 import { usageReport } from './account.js';
+import { buildMonthlyInvoices } from '../services/billing.js';
 import { officeScope } from './org.js';
 import { CLIENT_ROLES, effectivePermissions } from '../permissions.js';
+import { metaMarkup } from '../services/settings.js';
 
 const uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
 const actor = (req: { user?: { id: string } }) => (req.user ? `user:${req.user.id}` : 'api_key');
@@ -17,22 +19,52 @@ const actor = (req: { user?: { id: string } }) => (req.user ? `user:${req.user.i
 export async function teamRoutes(app: FastifyInstance, ctx: AppContext) {
   app.get('/v1/overview', { preHandler: requireTenant(ctx.db, 'usage:read') }, async (req) => {
     const tenantId = req.tenantId!;
-    const [tenant, numbers, daily, usage] = await Promise.all([
+    // People tied to an office (country) see only that office's numbers and messages.
+    const office = officeScope(req);
+    const month = new Date().toISOString().slice(0, 7);
+    const inOffice = `($2::uuid IS NULL OR phone_number_id IN (SELECT phone_number_id FROM phone_numbers WHERE office_id = $2))`;
+    const [tenant, numbers, daily, usage, officeMetrics] = await Promise.all([
       ctx.db.query('SELECT id, name, status, currency FROM tenants WHERE id = $1', [tenantId]),
-      ctx.db.query('SELECT phone_number_id, display_phone, verified_name, is_default FROM phone_numbers WHERE tenant_id = $1 ORDER BY created_at', [tenantId]),
+      ctx.db.query(
+        'SELECT phone_number_id, display_phone, verified_name, is_default FROM phone_numbers WHERE tenant_id = $1 AND ($2::uuid IS NULL OR office_id = $2) ORDER BY created_at',
+        [tenantId, office],
+      ),
       ctx.db.query<{ day: string; direction: string; count: string }>(
         `SELECT to_char(date_trunc('day', created_at), 'YYYY-MM-DD') AS day, direction, count(*)
-           FROM messages WHERE tenant_id = $1 AND created_at > now() - interval '14 days'
+           FROM messages WHERE tenant_id = $1 AND created_at > now() - interval '14 days' AND ${inOffice}
           GROUP BY 1, 2 ORDER BY 1`,
-        [tenantId],
+        [tenantId, office],
       ),
-      usageReport(ctx, tenantId, new Date().toISOString().slice(0, 7)),
+      usageReport(ctx, tenantId, month),
+      office
+        ? ctx.db.query<{ sent: number; delivered: number; inbound: number; failed: number }>(
+            `SELECT count(*) FILTER (WHERE direction = 'outbound' AND status <> 'failed')::int AS sent,
+                    count(*) FILTER (WHERE direction = 'outbound' AND status IN ('delivered', 'read'))::int AS delivered,
+                    count(*) FILTER (WHERE direction = 'inbound')::int AS inbound,
+                    count(*) FILTER (WHERE direction = 'outbound' AND status = 'failed')::int AS failed
+               FROM messages WHERE tenant_id = $1 AND created_at >= date_trunc('month', now()) AND ${inOffice}`,
+            [tenantId, office],
+          )
+        : null,
     ]);
+    // Only company admins (billing.view) see the bill. An office admin sees it only when the office has its own invoice.
+    let fees: unknown = null;
+    let billNote: string | null = null;
+    if (req.user?.permissions.includes('billing.view')) {
+      if (!office) fees = usage.gateway_fees;
+      else {
+        const own = (await buildMonthlyInvoices(ctx.db, tenantId, month, await metaMarkup(ctx.db, ctx.config))).find((i) => i.office_id === office);
+        if (own) fees = { currency: usage.gateway_fees.currency, monthly_fee_cents: 0, message_fees_cents: 0, per_message_fee_cents: 0, total_cents: own.total_cents, lines: own.lines };
+        else billNote = 'Your office is on the group invoice. Your group admin sees the bill.';
+      }
+    }
+    const metrics = officeMetrics ? { ...officeMetrics.rows[0] } : usage.metrics;
     return {
       tenant: tenant.rows[0],
       phone_numbers: numbers.rows,
       daily: daily.rows.map((r) => ({ day: r.day, direction: r.direction, count: Number(r.count) })),
-      usage,
+      usage: { month: usage.month, metrics, gateway_fees: fees },
+      bill_note: billNote,
     };
   });
 

@@ -6,6 +6,7 @@ import { resolveSender } from '../services/tenants.js';
 import { previewOf, touchConversation } from '../services/conversations.js';
 import { hasCredit } from '../services/billing.js';
 import { templateDisabled } from './templates.js';
+import { failureReason, messageText } from '../lib/failure-reasons.js';
 
 const MESSAGE_TYPES = ['text', 'template', 'image', 'document', 'audio', 'video', 'sticker', 'location', 'contacts', 'interactive', 'reaction'] as const;
 
@@ -38,7 +39,7 @@ export async function messageRoutes(app: FastifyInstance, ctx: AppContext) {
       }
     }
     if (!(await hasCredit(ctx.db, tenantId))) return reply.code(402).send({ error: 'no_credit', message: 'Your prepaid messages are used up. Ask for a new bundle under Billing.' });
-    const sender = await resolveSender(ctx.db, ctx.config.ENCRYPTION_KEY, tenantId, body.phone_number_id);
+    const sender = await resolveSender(ctx.db, ctx.config.ENCRYPTION_KEY, tenantId, body.phone_number_id, req.user?.office_id ?? null);
     if (!sender) return reply.code(409).send({ error: 'no_whatsapp_number', message: 'Connect a WhatsApp number before sending.' });
 
     const to = body.to.replace(/^\+/, '');
@@ -63,8 +64,9 @@ export async function messageRoutes(app: FastifyInstance, ctx: AppContext) {
     const { rows } = await ctx.db.query(
       `SELECT id, direction, wa_message_id, contact_wa_id, type, payload, status, error, pricing_category,
               client_reference, created_at, updated_at
-         FROM messages WHERE id = $1 AND tenant_id = $2`,
-      [req.params.id, req.tenantId],
+         FROM messages WHERE id = $1 AND tenant_id = $2
+          AND ($3::uuid IS NULL OR phone_number_id IN (SELECT phone_number_id FROM phone_numbers WHERE office_id = $3))`,
+      [req.params.id, req.tenantId, req.user?.office_id ?? null],
     );
     return rows[0] ?? reply.code(404).send({ error: 'not_found' });
   });
@@ -82,10 +84,47 @@ export async function messageRoutes(app: FastifyInstance, ctx: AppContext) {
             AND ($4::text IS NULL OR contact_wa_id = $4)
             AND ($5::text IS NULL OR direction = $5)
             AND ($6::text IS NULL OR status = $6)
+            AND ($7::uuid IS NULL OR phone_number_id IN (SELECT phone_number_id FROM phone_numbers WHERE office_id = $7))
           ORDER BY created_at DESC LIMIT $3`,
-        [req.tenantId, before, limit, req.query.contact?.replace(/^\+/, '') || null, req.query.direction || null, req.query.status || null],
+        [req.tenantId, before, limit, req.query.contact?.replace(/^\+/, '') || null, req.query.direction || null, req.query.status || null, req.user?.office_id ?? null],
       );
-      return { data: rows };
+      return { data: rows.map((r) => (r.status === 'failed' ? { ...r, failure: failureReason(r.error) } : r)) };
+    },
+  );
+
+  /**
+   * Failed messages as a CSV, with the reason, so they can be sent again by SMS (SMSShout).
+   * One row per number (its latest failure); from/to are dates (YYYY-MM-DD), default the last 7 days.
+   */
+  app.get<{ Querystring: { from?: string; to?: string; office_id?: string } }>(
+    '/v1/messages/failed.csv',
+    { preHandler: requireApiKey(ctx.db, 'messages:read') },
+    async (req, reply) => {
+      const day = /^\d{4}-\d{2}-\d{2}$/;
+      const to = day.test(req.query.to ?? '') ? req.query.to! : new Date().toISOString().slice(0, 10);
+      const from = day.test(req.query.from ?? '') ? req.query.from! : new Date(Date.now() - 6 * 86_400_000).toISOString().slice(0, 10);
+      const { rows } = await ctx.db.query<{ contact_wa_id: string; type: string; payload: unknown; error: unknown; created_at: Date; display_phone: string | null }>(
+        `SELECT DISTINCT ON (m.contact_wa_id) m.contact_wa_id, m.type, m.payload, m.error, m.created_at, p.display_phone
+           FROM messages m LEFT JOIN phone_numbers p ON p.phone_number_id = m.phone_number_id
+          WHERE m.tenant_id = $1 AND m.direction = 'outbound' AND m.status = 'failed'
+            AND m.created_at >= $2::date AND m.created_at < $3::date + 1
+            AND ($4::uuid IS NULL OR p.office_id = $4)
+          ORDER BY m.contact_wa_id, m.created_at DESC`,
+        [req.tenantId, from, to, req.user?.office_id ?? (z.string().uuid().safeParse(req.query.office_id).success ? req.query.office_id : null)],
+      );
+      const cell = (v: unknown) => {
+        const x = String(v ?? '');
+        return /[",\r\n]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x;
+      };
+      const lines = ['number,failed_at,reason,error_code,send_by_sms,from_whatsapp_number,message'];
+      for (const r of rows) {
+        const f = failureReason(r.error);
+        lines.push([r.contact_wa_id, r.created_at.toISOString(), f?.reason ?? '', f?.code ?? '', f?.sms === false ? 'no' : 'yes', r.display_phone ?? '', messageText(r.type, r.payload)].map(cell).join(','));
+      }
+      return reply
+        .header('content-type', 'text/csv; charset=utf-8')
+        .header('content-disposition', `attachment; filename="chatshout-failed-${from}-${to}.csv"`)
+        .send('\ufeff' + lines.join('\r\n'));
     },
   );
 }
