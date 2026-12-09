@@ -79,8 +79,12 @@ export async function chatbotRoutes(app: FastifyInstance, ctx: AppContext) {
         ORDER BY b.created_at`,
       [req.tenantId, req.user?.office_id ?? null],
     );
-    const t = await db.query<{ ai_agent: boolean }>('SELECT ai_agent FROM tenants WHERE id = $1', [req.tenantId]);
-    return { data: rows, ai_agent: !!t.rows[0]?.ai_agent, ai_configured: !!(ctx.ai || ctx.config.ANTHROPIC_API_KEY) };
+    const t = await db.query<{ ai_agent: boolean; own_key: string | null }>(
+      'SELECT t.ai_agent, k.status AS own_key FROM tenants t LEFT JOIN tenant_ai_keys k ON k.tenant_id = t.id WHERE t.id = $1',
+      [req.tenantId],
+    );
+    const own = t.rows[0]?.own_key ?? null;
+    return { data: rows, ai_agent: !!t.rows[0]?.ai_agent, ai_configured: !!(ctx.ai || ctx.config.ANTHROPIC_API_KEY || own === 'ok'), ai_own_key: own };
   });
 
   app.post('/v1/chatbots', { preHandler: requireTenant(db, 'chatbots:write') }, async (req, reply) => {

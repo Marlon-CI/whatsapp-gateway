@@ -21,7 +21,10 @@ interface BillingData {
   plan: Plan | null;
   month: string;
   meta_charges_on_invoice?: boolean;
-  usage: { sent: number; chatbots_on: number; chatbot_limit: number | null; offices: number; numbers: number };
+  usage: {
+    sent: number; chatbots_on: number; chatbot_limit: number | null; offices: number; numbers: number;
+    ai: null | { answers: number; own_answers: number; handovers: number; calls: number; own_key: boolean; addon_cents: number; included: number; answer_cents: number; own_addon_cents: number; own_answer_cents: number; limit: number | null };
+  };
   estimate: { office_name: string | null; lines: InvoiceLine[]; total_cents: number }[];
   credit_requests: { id: string; messages: number; price_cents: number; status: string; created_at: string; requested_by_name: string | null }[];
   bundles: { messages: number; price_cents: number }[];
@@ -66,12 +69,17 @@ function BillingHome() {
                 <Meter label={t('Chatbots switched on')} used={usage.chatbots_on} limit={usage.chatbot_limit} />
                 <Meter label={t('Offices')} used={usage.offices} limit={plan.multi_country ? null : 1} />
                 <Meter label={t('WhatsApp numbers')} used={usage.numbers} limit={null} />
+                {usage.ai && !usage.ai.own_key && <Meter label={t('AI replies included this month')} used={Math.min(usage.ai.answers, usage.ai.included)} limit={usage.ai.included} />}
+                {usage.ai?.own_key && <Meter label={t('AI replies this month (your own AI account)')} used={usage.ai.own_answers} limit={null} />}
               </div>
               <ul className="list small">
                 <li>{prepaid ? t('{n} messages included each month, then from your bundle ({price} a message)', { n: plan.included_messages.toLocaleString(), price: unit(Number(plan.overage_cents), cur) }) : t('{n} messages included, then {price} a message', { n: plan.included_messages.toLocaleString(), price: unit(Number(plan.overage_cents), cur) })}</li>
                 <li>{plan.max_chatbots === null ? t('Unlimited chatbots') : tn.chatbot_addon ? t('Chatbot builder add-on active') : t('{n} chatbots', { n: plan.max_chatbots })}</li>
                 <li>{plan.multi_country ? t('Offices in more countries') : t('One office')}</li>
-                {tn.ai_agent && <li>{t('AI agent add-on active')}</li>}
+                {usage.ai && (usage.ai.own_key
+                  ? <li>{t('AI agent add-on with your own AI account: {fee} a month, plus {price} per AI reply', { fee: money(usage.ai.own_addon_cents, cur), price: unit(usage.ai.own_answer_cents, cur) })}</li>
+                  : <li>{t('AI agent add-on: {fee} a month, {n} AI replies included, then {price} per AI reply', { fee: money(usage.ai.addon_cents, cur), n: usage.ai.included.toLocaleString(), price: unit(usage.ai.answer_cents, cur) })}</li>)}
+                {usage.ai && <li>{t('When the AI hands a chat to a colleague, that is not billed.')}</li>}
               </ul>
               <p className="muted small">{t('To change your plan, contact your Lucelence account manager.')}</p>
             </>
