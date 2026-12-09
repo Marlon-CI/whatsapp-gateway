@@ -139,11 +139,11 @@ function Settings({ tenant, onSaved }: { tenant: Detail['tenant']; onSaved: () =
             <option value="suspended">Suspended</option>
           </select>
         </Field>
-        <Field label="WhatsApp backend" hint="Used when the client connects a new number. Numbers already connected keep their backend.">
+        <Field label="WhatsApp backend" hint="With YCloud, Meta’s charges are paid from the YCloud balance and put on the client’s invoice. Used when the client connects a new number; numbers already connected keep their backend.">
           <select value={f.provider} onChange={(e) => { setF({ ...f, provider: e.target.value as '' | 'meta' | 'ycloud' }); setSaved(false); }}>
             <option value="">Platform default</option>
-            <option value="ycloud">YCloud (Lucelence pays Meta, passed on in the invoice)</option>
-            <option value="meta">Meta direct (client pays Meta by card)</option>
+            <option value="ycloud">YCloud (Lucelence pays Meta)</option>
+            <option value="meta">Meta direct (client pays Meta)</option>
           </select>
         </Field>
         <label className="check">

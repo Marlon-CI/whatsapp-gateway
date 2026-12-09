@@ -1,3 +1,4 @@
+import { tenantProvider } from '../services/tenants.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { AppContext } from '../context.js';
@@ -48,6 +49,9 @@ export async function billingRoutes(app: FastifyInstance, ctx: AppContext) {
         numbers: numbers.rows[0]!.n,
       },
       estimate,
+      // YCloud companies get Meta's charges on the ChatShout invoice; Meta-direct companies pay Meta themselves.
+      meta_charges_on_invoice: (await tenantProvider(db, req.tenantId!, ctx.config.MESSAGING_PROVIDER)) === 'ycloud'
+        || !!(await db.query("SELECT 1 FROM waba_accounts WHERE tenant_id = $1 AND provider = 'ycloud' LIMIT 1", [req.tenantId])).rowCount,
       credit_requests: requests.rows,
       bundles: t.billing_mode === 'prepaid' ? bundleOptions(t) : [],
     };

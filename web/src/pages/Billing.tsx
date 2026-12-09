@@ -20,6 +20,7 @@ interface BillingData {
   tenant: { name: string; currency: string; billing_mode: 'postpaid' | 'prepaid'; chatbot_addon: boolean; ai_agent: boolean; prepaid_balance: number; billing_email: string | null; billing_address: string | null };
   plan: Plan | null;
   month: string;
+  meta_charges_on_invoice?: boolean;
   usage: { sent: number; chatbots_on: number; chatbot_limit: number | null; offices: number; numbers: number };
   estimate: { office_name: string | null; lines: InvoiceLine[]; total_cents: number }[];
   credit_requests: { id: string; messages: number; price_cents: number; status: string; created_at: string; requested_by_name: string | null }[];
@@ -87,7 +88,11 @@ function BillingHome() {
                 </table>
               </div>
             ))}
-            <p className="muted small">{t("WhatsApp's own conversation charges are billed to you directly by Meta.")}</p>
+            <p className="muted small">
+              {data.meta_charges_on_invoice
+                ? t('Meta’s charges for your WhatsApp messages are included in this invoice.')
+                : t("WhatsApp's own conversation charges are billed to you directly by Meta.")}
+            </p>
           </Card>
         )}
       </div>
