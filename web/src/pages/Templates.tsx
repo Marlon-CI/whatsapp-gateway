@@ -33,7 +33,7 @@ export function Templates({ canEdit, me }: { canEdit: boolean; me: Me }) {
     <>
       <PageHeader
         title={t('Templates')}
-        sub="Approved messages you can send to anyone who opted in. Meta reviews each new template."
+        sub={t('Approved messages you can send to anyone who opted in. Meta reviews each new template. Templates are never deleted: switch one off and it stays here for reference.')}
         action={canEdit && <button className="btn btn-primary" onClick={() => setCreating(true)}>New template</button>}
       />
       {creating && <NewTemplate offices={group ? offices.data?.data ?? [] : null} onClose={() => setCreating(false)} onDone={() => { setCreating(false); void reload(); }} />}

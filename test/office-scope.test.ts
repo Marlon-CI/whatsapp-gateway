@@ -89,6 +89,12 @@ describe.skipIf(!DB_URL)('office scope', () => {
       expect((await app.inject({ method: 'GET', url, headers: i })).statusCode, url).toBe(403);
     }
 
+    // Templates are never deleted (Marlon, 09-12-2026): there is no delete route, only switching off.
+    for (const method of ['DELETE', 'POST'] as const) {
+      const del = await app.inject({ method, url: method === 'DELETE' ? '/v1/templates/premie_herinnering/nl' : '/v1/templates/premie_herinnering/nl/delete', headers: ga });
+      expect(del.statusCode, method).toBe(404);
+    }
+
     // Enterprise: chatbots per office. A bot must have an office before it can be switched on.
     const bot = (await app.inject({ method: 'POST', url: '/v1/chatbots', headers: ga, payload: { name: 'All offices bot' } })).json();
     const on = await app.inject({ method: 'PUT', url: `/v1/chatbots/${bot.id}`, headers: ga, payload: { enabled: true } });

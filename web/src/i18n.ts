@@ -231,6 +231,7 @@ const NL: Record<string, string> = {
   'Back to all clients': 'Terug naar alle klanten',
   'Open company dashboard': 'Open dashboard van dit bedrijf',
   'Switch off': 'Uitzetten',
+  'Approved messages you can send to anyone who opted in. Meta reviews each new template. Templates are never deleted: switch one off and it stays here for reference.': 'Goedgekeurde berichten die u kunt sturen naar iedereen die toestemming gaf. Meta beoordeelt elk nieuw sjabloon. Sjablonen worden nooit verwijderd: zet er een uit en het blijft hier staan ter referentie.',
   'Switch on': 'Aanzetten',
   'Off in ChatShout': 'Uit in ChatShout',
   'Lucelence admin': 'Lucelence-beheerder',
