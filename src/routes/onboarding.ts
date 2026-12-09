@@ -59,11 +59,13 @@ function onboardingPage(appId: string, configId: string, version: string, token:
   const esc = (s: string) => s.replace(/[^A-Za-z0-9_.\-]/g, '');
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Connect WhatsApp</title>
+<title>Connect WhatsApp · ChatShout</title>
+<link rel="icon" href="/app/favicon.ico" sizes="any"><link rel="icon" href="/app/brand/chatshout-icon.svg" type="image/svg+xml">
 <style>body{font-family:system-ui,sans-serif;max-width:520px;margin:64px auto;padding:0 20px;color:#1a1a1a}
 button{background:#1877f2;color:#fff;border:0;border-radius:6px;padding:12px 20px;font-size:16px;cursor:pointer}
 label{display:block;margin:16px 0 4px}input{padding:8px;font-size:16px;width:10ch}#status{margin-top:20px}</style></head>
 <body>
+<img src="/app/brand/chatshout-logo.svg" alt="ChatShout" width="220" style="display:block;height:auto;margin-bottom:32px">
 <h1>Connect your WhatsApp number</h1>
 <p>Sign in with Facebook, choose or create your business, and add the phone number you want to use.</p>
 <label for="pin">Choose a six-digit PIN for two-step verification</label>
