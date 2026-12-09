@@ -84,6 +84,21 @@ function LangSwitch({ locale, onLocale }: { locale: Locale; onLocale: (l: Locale
   );
 }
 
+/** The ChatShout logo (white text, for dark backgrounds). A white-label brand name shows as text instead. */
+function BrandLogo({ brand, className }: { brand: string; className: string }) {
+  if (brand !== 'ChatShout') return <div className={`product-tag ${className}`}>{brand}</div>;
+  return <img className={className} src="/app/brand/chatshout-logo-on-dark.svg" alt="ChatShout" />;
+}
+
+function MadeBy() {
+  return (
+    <div className="made-by">
+      <span>{t('A product of')}</span>
+      <img src="/app/lucelence-white.png" alt="Lucelence Solutions" />
+    </div>
+  );
+}
+
 function Login({ brand, onDone, locale, onLocale }: { brand: string; onDone: () => void; locale: Locale; onLocale: (l: Locale) => void }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -94,9 +109,8 @@ function Login({ brand, onDone, locale, onLocale }: { brand: string; onDone: () 
   return (
     <div className="login-page">
       <section className="login-brand">
-        <img src="/app/lucelence-white.png" alt="Lucelence Solutions" />
+        <BrandLogo brand={brand} className="login-logo" />
         <div>
-          <div className="product-tag">{brand}</div>
           <h1>{t('WhatsApp messaging for your business.')}</h1>
           <p>{t('Broadcasts, a shared support inbox, notifications from your own systems and chatbots, on the official WhatsApp Business Platform. From the team behind SMSShout.')}</p>
         </div>
@@ -105,6 +119,7 @@ function Login({ brand, onDone, locale, onLocale }: { brand: string; onDone: () 
           <span>{t('Support from Paramaribo')}</span>
           <LangSwitch locale={locale} onLocale={onLocale} />
         </div>
+        <MadeBy />
       </section>
       <div className="login-form-wrap">
         <form className="login" onSubmit={submit}>
@@ -205,8 +220,7 @@ function Shell({ me: realMe, onLogout, locale, onLocale }: { me: Me; onLogout: (
         </div>
       )}
       <aside className="sidebar">
-        <img className="brand-logo" src="/app/lucelence-white.png" alt="Lucelence Solutions" />
-        <div className="product-tag">{me.brand}</div>
+        <BrandLogo brand={me.brand} className="brand-logo" />
         <div className="tenant">
           {operator ? t('Lucelence admin') : me.tenant?.name}
           {me.office ? ` · ${me.office.name}` : !operator ? ` · ${t('All offices')}` : ''}
@@ -227,6 +241,7 @@ function Shell({ me: realMe, onLogout, locale, onLocale }: { me: Me; onLogout: (
             <LangSwitch locale={locale} onLocale={onLocale} />
             <button className="btn btn-ghost btn-small" onClick={onLogout}>{t('Sign out')}</button>
           </div>
+          <MadeBy />
         </div>
       </aside>
       <main className={current === 'inbox' && allowed ? 'main main-full' : current === 'chatbots' && route[1] && allowed ? 'main main-wide' : 'main'}>{page}</main>
