@@ -6,9 +6,10 @@ import { GraphError } from '../lib/graph.js';
 import { forwardToTenant } from '../services/forward.js';
 import { resolveSender } from '../services/tenants.js';
 import { syncRecipient } from '../services/broadcasts.js';
+import { sendMessage } from '../services/channel.js';
 import type { SendJob } from '../queues.js';
 
-/** Sends one queued message to Meta. Retries throttling and server errors; fails fast on the rest. */
+/** Sends one queued message through Meta or YCloud. Retries throttling and server errors; fails fast on the rest. */
 export async function processSend(ctx: AppContext, job: Job<SendJob>): Promise<void> {
   const { rows } = await ctx.db.query<{ id: string; tenant_id: string; phone_number_id: string; payload: Record<string, unknown>; status: string; client_reference: string | null }>(
     'SELECT id, tenant_id, phone_number_id, payload, status, client_reference FROM messages WHERE id = $1',
@@ -21,8 +22,8 @@ export async function processSend(ctx: AppContext, job: Job<SendJob>): Promise<v
   if (!sender) return fail(ctx, msg, { message: 'WhatsApp number is no longer connected' });
 
   try {
-    const res = await ctx.graph.sendMessage(sender.phoneNumberId, sender.token, msg.payload);
-    await ctx.db.query("UPDATE messages SET wa_message_id = $2, status = 'accepted', updated_at = now() WHERE id = $1", [msg.id, res.messages[0]?.id]);
+    const waMessageId = await sendMessage(ctx, sender, msg.payload, msg.id);
+    await ctx.db.query("UPDATE messages SET wa_message_id = $2, status = 'accepted', updated_at = now() WHERE id = $1", [msg.id, waMessageId]);
     await incrementUsage(ctx.db, msg.tenant_id, 'sent');
     await chargeMessage(ctx.db, msg.tenant_id);
     await syncRecipient(ctx.db, msg.id, 'accepted');

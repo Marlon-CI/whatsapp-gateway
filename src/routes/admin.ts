@@ -5,7 +5,8 @@ import { requireAdmin } from '../auth.js';
 import { CLIENT_ROLES } from '../permissions.js';
 import { audit } from '../db.js';
 import { generateApiKey } from '../lib/crypto.js';
-import { connectWhatsApp, createOnboardingToken } from '../services/onboarding.js';
+import { connectWhatsApp, createOnboardingToken, syncYCloudNumbers } from '../services/onboarding.js';
+import { GraphError } from '../lib/graph.js';
 import { usageReport } from './account.js';
 import { buildMonthlyInvoices } from '../services/billing.js';
 import { createUser, DuplicateEmailError, newUserSchema } from '../services/users.js';
@@ -63,6 +64,8 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext) {
         monthly_fee_cents: z.number().int().min(0).optional(),
         per_message_fee_cents: z.number().min(0).optional(),
         ai_agent: z.boolean().optional(),
+        // null: use the platform default (MESSAGING_PROVIDER).
+        messaging_provider: z.enum(['meta', 'ycloud']).nullable().optional(),
       })
       .safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'invalid_request', issues: parsed.error.issues });
@@ -70,9 +73,11 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext) {
     const { rows } = await ctx.db.query(
       `UPDATE tenants SET name = COALESCE($2, name), status = COALESCE($3, status),
               monthly_fee_cents = COALESCE($4, monthly_fee_cents), per_message_fee_cents = COALESCE($5, per_message_fee_cents),
-              ai_agent = COALESCE($6, ai_agent)
+              ai_agent = COALESCE($6, ai_agent),
+              messaging_provider = CASE WHEN $7 THEN $8 ELSE messaging_provider END
         WHERE id = $1 RETURNING *`,
-      [req.params.id, b.name ?? null, b.status ?? null, b.monthly_fee_cents ?? null, b.per_message_fee_cents ?? null, b.ai_agent ?? null],
+      [req.params.id, b.name ?? null, b.status ?? null, b.monthly_fee_cents ?? null, b.per_message_fee_cents ?? null, b.ai_agent ?? null,
+       b.messaging_provider !== undefined, b.messaging_provider ?? null],
     );
     if (!rows[0]) return reply.code(404).send({ error: 'not_found' });
     await audit(ctx.db, 'admin', 'tenant.updated', req.params.id, b);
@@ -124,7 +129,7 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext) {
     );
     // Fees so far: what the plan's invoice for this month would be today; older clients without a plan keep their own fees.
     for (const t of rows) {
-      const inv = await buildMonthlyInvoices(ctx.db, t.id, month);
+      const inv = await buildMonthlyInvoices(ctx.db, t.id, month, ctx.config.META_CHARGES_MARKUP_PCT);
       t.fees_cents = inv.length ? inv.reduce((a, i) => a + i.total_cents, 0) : t.monthly_fee_cents + Math.round(t.sent * Number(t.per_message_fee_cents));
     }
     const revenue = rows.reduce((sum: number, t: any) => sum + (t.status === 'active' ? t.fees_cents : 0), 0);
@@ -135,12 +140,22 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext) {
     if (!uuid.safeParse(req.params.id).success) return reply.code(404).send({ error: 'not_found' });
     const [tenant, numbers, users, keys] = await Promise.all([
       ctx.db.query('SELECT * FROM tenants WHERE id = $1', [req.params.id]),
-      ctx.db.query('SELECT phone_number_id, display_phone, verified_name, is_default, created_at FROM phone_numbers WHERE tenant_id = $1 ORDER BY created_at', [req.params.id]),
+      ctx.db.query(
+        `SELECT p.phone_number_id, p.display_phone, p.verified_name, p.is_default, p.created_at, w.provider
+           FROM phone_numbers p JOIN waba_accounts w ON w.id = p.waba_account_id WHERE p.tenant_id = $1 ORDER BY p.created_at`,
+        [req.params.id],
+      ),
       ctx.db.query('SELECT id, email, name, role, disabled_at, last_login_at FROM users WHERE tenant_id = $1 ORDER BY created_at', [req.params.id]),
       ctx.db.query('SELECT id, name, prefix, last_used_at, revoked_at, created_at FROM api_keys WHERE tenant_id = $1 ORDER BY created_at DESC', [req.params.id]),
     ]);
     if (!tenant.rows[0]) return reply.code(404).send({ error: 'not_found' });
-    return { tenant: tenant.rows[0], phone_numbers: numbers.rows, users: users.rows, api_keys: keys.rows };
+    const t = tenant.rows[0];
+    return {
+      tenant: { ...t, effective_provider: t.messaging_provider ?? ctx.config.MESSAGING_PROVIDER },
+      phone_numbers: numbers.rows,
+      users: users.rows,
+      api_keys: keys.rows,
+    };
   });
 
   /** Creates a dashboard login for a client. A password is generated and returned once if none is given. */
@@ -173,6 +188,30 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext) {
     const parsed = connectSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'invalid_request', issues: parsed.error.issues });
     return connectWhatsApp(ctx, req.params.id, parsed.data, 'admin');
+  });
+
+  /** Pulls a YCloud company's numbers again, for example after it added a number in Meta. */
+  app.post<{ Params: { id: string } }>('/admin/tenants/:id/ycloud/sync-numbers', async (req, reply) => {
+    if (!uuid.safeParse(req.params.id).success) return reply.code(404).send({ error: 'not_found' });
+    if (!ctx.ycloud) return reply.code(409).send({ error: 'ycloud_not_configured', message: 'Set YCLOUD_API_KEY on the server first.' });
+    try {
+      return { synced: await syncYCloudNumbers(ctx, req.params.id) };
+    } catch (err) {
+      if (err instanceof GraphError) return reply.code(502).send({ error: 'ycloud_error', message: err.message });
+      throw err;
+    }
+  });
+
+  /** Lucelence's prepaid YCloud balance, from which Meta's charges are paid. */
+  app.get('/admin/ycloud/balance', async (_req, reply) => {
+    if (!ctx.ycloud) return { configured: false };
+    try {
+      const b = await ctx.ycloud.balance();
+      return { configured: true, amount: b.amount, currency: b.currency, low: b.amount < ctx.config.YCLOUD_LOW_BALANCE_USD, threshold: ctx.config.YCLOUD_LOW_BALANCE_USD };
+    } catch (err) {
+      if (err instanceof GraphError) return reply.code(502).send({ configured: true, error: 'ycloud_error', message: err.message });
+      throw err;
+    }
   });
 
   app.get<{ Params: { id: string }; Querystring: { month?: string } }>('/admin/tenants/:id/usage', async (req, reply) => {

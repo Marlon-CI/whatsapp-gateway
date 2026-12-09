@@ -3,6 +3,7 @@ import type { AppContext } from '../context.js';
 import { connectWhatsApp, verifyOnboardingToken } from '../services/onboarding.js';
 import { connectSchema } from './admin.js';
 import { GraphError } from '../lib/graph.js';
+import { tenantProvider } from '../services/tenants.js';
 
 /**
  * Hosted page where a client connects their WhatsApp number with Meta's Embedded Signup.
@@ -12,8 +13,31 @@ export async function onboardingRoutes(app: FastifyInstance, ctx: AppContext) {
   app.get<{ Querystring: { token?: string } }>('/onboarding', async (req, reply) => {
     const tenantId = req.query.token ? verifyOnboardingToken(ctx.config.ENCRYPTION_KEY, req.query.token) : null;
     if (!tenantId) return reply.code(403).type('text/html').send('<p>This onboarding link is invalid or has expired. Ask for a new one.</p>');
+    if ((await tenantProvider(ctx.db, tenantId, ctx.config.MESSAGING_PROVIDER)) === 'ycloud') {
+      // YCloud Partner Direct Link: a fresh two-hour signup link showing ChatShout's name and logo.
+      if (!ctx.ycloud) return reply.code(503).type('text/html').send(simplePage(ctx.config.BRAND_NAME, 'Connecting is not available yet', 'Please contact your account manager.'));
+      try {
+        const link = await ctx.ycloud.createSignupLink(tenantId, ctx.config.YCLOUD_SIGNUP_LOCALE);
+        return reply.redirect(link.onboardingUrl);
+      } catch (err) {
+        req.log.error({ err }, 'YCloud signup link failed');
+        return reply.code(502).type('text/html').send(simplePage(ctx.config.BRAND_NAME, 'Something went wrong', 'We could not start the connection. Please try again in a few minutes.'));
+      }
+    }
     reply.header('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline' https://connect.facebook.net; frame-src https://www.facebook.com https://web.facebook.com; connect-src 'self' https://*.facebook.com");
     return reply.type('text/html').send(onboardingPage(ctx.config.META_APP_ID, ctx.config.META_ES_CONFIG_ID, ctx.config.META_GRAPH_VERSION, req.query.token!));
+  });
+
+  /** Where YCloud sends the company after signup. Set this as the redirect URL in Partner Direct Link. */
+  app.get<{ Querystring: { status?: string } }>('/onboarding/done', async (req, reply) => {
+    const ok = req.query.status === 'connected';
+    return reply.type('text/html').send(
+      simplePage(
+        ctx.config.BRAND_NAME,
+        ok ? 'Your WhatsApp number is connected' : 'Connection not finished',
+        ok ? 'It appears in your dashboard within a minute. You can close this window.' : 'Open the link again from your dashboard to try again.',
+      ),
+    );
   });
 
   app.post<{ Querystring: { token?: string } }>('/onboarding/complete', async (req, reply) => {
@@ -80,4 +104,12 @@ document.getElementById('go').onclick = () => {
 </script>
 <script async defer crossorigin="anonymous" src="https://connect.facebook.net/en_US/sdk.js"></script>
 </body></html>`;
+}
+
+function simplePage(brand: string, title: string, text: string): string {
+  const esc = (v: string) => v.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(brand)}</title><style>body{font-family:system-ui,sans-serif;max-width:520px;margin:64px auto;padding:0 20px;color:#14181F}
+.bar{height:6px;background:linear-gradient(90deg,#FFD21F,#F6A12B,#33B8BC);border-radius:3px;margin-bottom:28px}</style></head>
+<body><div class="bar"></div><p><strong>${esc(brand)}</strong></p><h1>${esc(title)}</h1><p>${esc(text)}</p></body></html>`;
 }

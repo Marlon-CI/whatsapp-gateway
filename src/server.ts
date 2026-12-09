@@ -12,6 +12,7 @@ import { accountRoutes } from './routes/account.js';
 import { adminRoutes } from './routes/admin.js';
 import { metaWebhookRoutes } from './routes/meta-webhook.js';
 import { onboardingRoutes } from './routes/onboarding.js';
+import { ycloudWebhookRoutes } from './routes/ycloud-webhook.js';
 import { authRoutes } from './routes/auth.js';
 import { teamRoutes } from './routes/team.js';
 import { orgRoutes } from './routes/org.js';
@@ -37,7 +38,7 @@ export async function buildServer(ctx: AppContext, opts: { logger?: boolean } = 
     max: 600,
     timeWindow: '1 minute',
     keyGenerator: (req) => (req.headers.authorization ?? (req.headers['x-api-key'] as string | undefined) ?? req.cookies?.gw_session ?? req.ip).slice(-32),
-    allowList: (req) => req.url.startsWith('/webhooks/meta'),
+    allowList: (req) => req.url.startsWith('/webhooks/meta') || req.url.startsWith('/webhooks/ycloud'),
   });
 
   app.get('/health', async () => {
@@ -45,7 +46,7 @@ export async function buildServer(ctx: AppContext, opts: { logger?: boolean } = 
     return { ok: true };
   });
 
-  for (const routes of [messageRoutes, templateRoutes, accountRoutes, teamRoutes, orgRoutes, inboxRoutes, broadcastRoutes, chatbotRoutes, billingRoutes, reportRoutes, billingAdminRoutes, adminRoutes, authRoutes, metaWebhookRoutes, onboardingRoutes]) {
+  for (const routes of [messageRoutes, templateRoutes, accountRoutes, teamRoutes, orgRoutes, inboxRoutes, broadcastRoutes, chatbotRoutes, billingRoutes, reportRoutes, billingAdminRoutes, adminRoutes, authRoutes, metaWebhookRoutes, ycloudWebhookRoutes, onboardingRoutes]) {
     await app.register(async (scope) => routes(scope, ctx));
   }
 

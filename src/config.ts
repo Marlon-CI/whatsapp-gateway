@@ -25,6 +25,19 @@ const schema = z.object({
   // AI agent add-on (Claude). Empty: AI steps hand the conversation to a colleague.
   ANTHROPIC_API_KEY: z.string().default(''),
   META_GRAPH_BASE_URL: z.string().url().default('https://graph.facebook.com'),
+  // Which backend new companies use: Meta Cloud API directly, or YCloud (Partner Direct Link).
+  // The Lucelence admin can change it per company.
+  MESSAGING_PROVIDER: z.enum(['meta', 'ycloud']).default('meta'),
+  YCLOUD_API_KEY: z.string().default(''),
+  // Signing secret (whsec_...) of the webhook endpoint created in the YCloud console.
+  YCLOUD_WEBHOOK_SECRET: z.string().default(''),
+  YCLOUD_BASE_URL: z.string().url().default('https://api.ycloud.com/v2'),
+  // The operator dashboard warns when the prepaid YCloud balance (USD) drops below this.
+  YCLOUD_LOW_BALANCE_USD: z.coerce.number().default(100),
+  // Margin added to Meta's charges when they are passed on to clients on the invoice, in percent.
+  META_CHARGES_MARKUP_PCT: z.coerce.number().min(0).default(0),
+  // Language of YCloud's hosted signup page: en_US, es_ES, pt_BR, id_ID, ru_RU or zh_CN.
+  YCLOUD_SIGNUP_LOCALE: z.enum(['en_US', 'es_ES', 'pt_BR', 'id_ID', 'ru_RU', 'zh_CN']).default('en_US'),
 });
 
 export type Config = z.infer<typeof schema>;

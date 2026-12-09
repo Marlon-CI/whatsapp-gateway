@@ -86,6 +86,27 @@ Forwarded events: `message.received`, `message.status`, `message.failed`, `accou
 4. Submit App Review for `whatsapp_business_management` and `whatsapp_business_messaging` to become a Tech Provider.
 5. Before going live, re-check the Embedded Signup page (`src/routes/onboarding.ts`) against Meta's current guide; Meta versions this flow.
 
+## YCloud setup (alternative to Meta direct)
+
+With YCloud as backend, ChatShout keeps its own dashboard, inbox, bots and invoices; YCloud only carries the
+messages to Meta. Lucelence pays Meta's charges from its prepaid YCloud balance and passes them on in the
+monthly invoice (`META_CHARGES_MARKUP_PCT` adds a margin). No Meta App Review is needed.
+
+1. In the YCloud console, apply as **Tech Partner**. After approval, open Partner > Tech Partner > Partner Direct Link:
+   display name `ChatShout`, the ChatShout logo, and redirect URL `https://<your domain>/onboarding/done`.
+2. Developers > API Key: create a key and put it in `YCLOUD_API_KEY` (server only, never in chat or git).
+3. Developers > Webhooks: URL `https://<your domain>/webhooks/ycloud`, subscribe to the `whatsapp.*` events
+   (at least `whatsapp.inbound_message.received`, `whatsapp.message.updated`, `whatsapp.business_account.updated`,
+   template and phone number events). Put the endpoint's signing secret in `YCLOUD_WEBHOOK_SECRET`.
+4. Top up the YCloud balance. The operator Clients page shows it and warns below `YCLOUD_LOW_BALANCE_USD`.
+5. Set `MESSAGING_PROVIDER=ycloud`, or choose the backend per company on the client's page.
+
+How it works: the client's onboarding link redirects to a fresh YCloud signup link made for that company
+(`partnerCustomerId` = company id). When signup finishes, YCloud sends `PARTNER_ADDED`; ChatShout links the
+WhatsApp account and pulls in its numbers ("Sync numbers from YCloud" repeats that). Messages go out through
+`sendDirectly` with ChatShout's message id as `externalId`; status updates carry Meta's price, stored per message.
+Media must be sent as https links on this backend. Numbers already connected keep the backend they were connected with.
+
 ## Roadmap
 
 - Password reset by email; send invoices by email
