@@ -10,6 +10,7 @@ import { usageReport } from './account.js';
 import { buildMonthlyInvoices } from '../services/billing.js';
 import { officeScope } from './org.js';
 import { CLIENT_ROLES, effectivePermissions } from '../permissions.js';
+import { metaMarkup } from '../services/settings.js';
 
 const uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
 const actor = (req: { user?: { id: string } }) => (req.user ? `user:${req.user.id}` : 'api_key');
@@ -52,7 +53,7 @@ export async function teamRoutes(app: FastifyInstance, ctx: AppContext) {
     if (req.user?.permissions.includes('billing.view')) {
       if (!office) fees = usage.gateway_fees;
       else {
-        const own = (await buildMonthlyInvoices(ctx.db, tenantId, month, ctx.config.META_CHARGES_MARKUP_PCT)).find((i) => i.office_id === office);
+        const own = (await buildMonthlyInvoices(ctx.db, tenantId, month, await metaMarkup(ctx.db, ctx.config))).find((i) => i.office_id === office);
         if (own) fees = { currency: usage.gateway_fees.currency, monthly_fee_cents: 0, message_fees_cents: 0, per_message_fee_cents: 0, total_cents: own.total_cents, lines: own.lines };
         else billNote = 'Your office is on the group invoice. Your group admin sees the bill.';
       }

@@ -95,6 +95,16 @@ describe.skipIf(!DB_URL)('office scope', () => {
     expect(gov.phone_numbers).toHaveLength(2);
     expect(gov.usage.gateway_fees.total_cents).toBeGreaterThan(0);
 
+    // Lucelence sets the margin on Meta's charges and the YCloud warning in the dashboard.
+    expect((await app.inject({ method: 'GET', url: '/admin/settings', headers: ADMIN })).json()).toEqual({ meta_markup_pct: 0, ycloud_low_balance_usd: 100 });
+    const st = await app.inject({ method: 'PUT', url: '/admin/settings', headers: ADMIN, payload: { meta_markup_pct: 10, ycloud_low_balance_usd: 250 } });
+    expect(st.json()).toEqual({ meta_markup_pct: 10, ycloud_low_balance_usd: 250 });
+    expect((await app.inject({ method: 'PUT', url: '/admin/settings', headers: ADMIN, payload: { meta_markup_pct: 500 } })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'GET', url: '/admin/settings', headers: ga })).statusCode).not.toBe(200);
+    await db.query(`INSERT INTO messages (tenant_id, phone_number_id, direction, contact_wa_id, type, payload, status, meta_cost) VALUES ($1, '11', 'outbound', '5979', 'text', '{}', 'delivered', 1.00)`, [tenant.id]);
+    const metaLine = (await app.inject({ method: 'GET', url: '/v1/overview', headers: ga })).json().usage.gateway_fees.lines.find((l: any) => l.description.startsWith('WhatsApp charges by Meta'));
+    expect(metaLine.amount_cents).toBe(110);
+
     // Company IT: API keys yes, everything else no.
     const it = (await app.inject({ method: 'POST', url: '/v1/users', headers: ga, payload: { name: 'IT', email: 'it@island.test', role: 'company_it' } })).json();
     expect(it.user.role).toBe('company_it');

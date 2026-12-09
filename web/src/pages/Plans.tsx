@@ -33,10 +33,44 @@ export function Plans() {
   return (
     <>
       <PageHeader title={t('Plans')} sub={t('Prices in US dollars. A change counts for the next invoices of every company on that plan.')} />
+      <SettingsEditor />
       <div className="plan-grid">
         {data.data.map((p) => <PlanEditor key={p.id} plan={p} onSaved={reload} />)}
       </div>
     </>
+  );
+}
+
+interface Settings { meta_markup_pct: number; ycloud_low_balance_usd: number }
+
+/** Lucelence-wide: margin on Meta's charges and the low YCloud balance warning. */
+function SettingsEditor() {
+  const { data, reload } = useApi<Settings>('/admin/settings');
+  const [f, setF] = useState({ markup: '', low: '' });
+  const [saved, setSaved] = useState(false);
+  useEffect(() => { if (data) setF({ markup: String(data.meta_markup_pct), low: String(data.ycloud_low_balance_usd) }); }, [data]);
+  const { busy, error, submit } = useSubmit(async () => {
+    await api('/admin/settings', { method: 'PUT', body: { meta_markup_pct: Number(f.markup), ycloud_low_balance_usd: Number(f.low) } });
+    setSaved(true);
+    void reload();
+  });
+  if (!data) return null;
+  return (
+    <Card title={t('Meta charges and YCloud balance')}>
+      <form className="settings-form" onSubmit={submit}>
+        <Field label={t('Margin on Meta’s charges (%)')} hint={t('Added to the “WhatsApp charges by Meta” line on invoices of companies on YCloud. 0 means at cost. Counts from the next invoice.')}>
+          <input type="number" min={0} max={100} step="0.5" value={f.markup} onChange={(e) => { setF({ ...f, markup: e.target.value }); setSaved(false); }} />
+        </Field>
+        <Field label={t('Warn when the YCloud balance is below (USD)')} hint={t('The Clients page shows a warning and the audit trail records it. If the balance runs out, companies on YCloud stop sending.')}>
+          <input type="number" min={0} step="10" value={f.low} onChange={(e) => { setF({ ...f, low: e.target.value }); setSaved(false); }} />
+        </Field>
+        <div className="row-inline">
+          <button className="btn btn-primary" disabled={busy}>{t('Save')}</button>
+          {saved && <span className="muted small">{t('Saved.')}</span>}
+        </div>
+        <ErrorNote error={error} />
+      </form>
+    </Card>
   );
 }
 

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { AppContext } from '../context.js';
 import { requireAdmin, requireTenant } from '../auth.js';
 import { audit } from '../db.js';
+import { metaMarkup } from '../services/settings.js';
 import {
   approveCreditRequest, billingTenant, buildMonthlyInvoices, bundleOptions, chatbotLimit, generateMonthlyInvoices, monthRange,
 } from '../services/billing.js';
@@ -46,7 +47,7 @@ export async function billingRoutes(app: FastifyInstance, ctx: AppContext) {
         [req.tenantId],
       ),
     ]);
-    const allEstimates = await buildMonthlyInvoices(db, req.tenantId!, month, ctx.config.META_CHARGES_MARKUP_PCT);
+    const allEstimates = await buildMonthlyInvoices(db, req.tenantId!, month, await metaMarkup(db, ctx.config));
     const estimate = office ? allEstimates.filter((i) => i.office_id === office) : allEstimates;
     return {
       tenant: { name: t.name, currency: t.currency, billing_mode: t.billing_mode, chatbot_addon: t.chatbot_addon, ai_agent: t.ai_agent, prepaid_balance: t.prepaid_balance, billing_email: t.billing_email, billing_address: t.billing_address },
@@ -244,7 +245,7 @@ export async function billingAdminRoutes(app: FastifyInstance, ctx: AppContext) 
     const parsed = z.object({ month: monthRe, tenant_id: uuid.optional() }).safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'invalid_request', issues: parsed.error.issues });
     if (parsed.data.month >= thisMonth()) return reply.code(409).send({ error: 'month_not_over', message: 'Invoices are made after the month has ended.' });
-    const made = await generateMonthlyInvoices(db, parsed.data.month, parsed.data.tenant_id, ctx.config.META_CHARGES_MARKUP_PCT);
+    const made = await generateMonthlyInvoices(db, parsed.data.month, parsed.data.tenant_id, await metaMarkup(db, ctx.config));
     await audit(db, who(req), 'invoices.generated', parsed.data.tenant_id ?? null, { month: parsed.data.month, made });
     return { made };
   });
