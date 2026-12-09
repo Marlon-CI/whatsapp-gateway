@@ -56,6 +56,7 @@ const NL: Record<string, string> = {
   'Official Meta Cloud API': 'Officiële Meta Cloud API',
   'Support from Paramaribo': 'Support vanuit Paramaribo',
   'Sign out': 'Uitloggen',
+  'A product of': 'Een product van',
   Overview: 'Overzicht',
   Messages: 'Berichten',
   Templates: 'Sjablonen',
