@@ -1,0 +1,16 @@
+import fs from 'node:fs';
+const dir = '/home/user/demo/dist';
+const [out, stamp] = process.argv.slice(2);
+let html = fs.readFileSync(`${dir}/index.html`, 'utf8');
+const assets = fs.readdirSync(`${dir}/assets`);
+let css = fs.readFileSync(`${dir}/assets/${assets.find((a) => a.endsWith('.css'))}`, 'utf8');
+const before = css.length;
+css = css.replace(/@font-face\{[^}]*\}/g, (b) => (/unicode-range:\s*U\+(\?\?,|100-2BA)/.test(b) || !/unicode-range/.test(b) ? b : ''));
+const js = fs.readFileSync(`${dir}/assets/${assets.find((a) => a.endsWith('.js'))}`, 'utf8').replace(/<\/script/gi, '<\\/script');
+html = html.replace(/<script[^>]*src="[^"]*"[^>]*><\/script>/, '').replace(/<link[^>]*stylesheet[^>]*>/, '');
+html = html.replace('<title>ChatShout demo</title>', () => `<title>ChatShout demo ${stamp}</title>\n<meta name="claude:search" content="Clickable demo of the ChatShout WhatsApp dashboard by Lucelence with made-up demo companies (Assuria in Suriname, Guyana, Trinidad and Curacao, plus other clients). Switch between Lucelence admin, company admin and company user to see each role's screens: inbox, broadcasts, chatbots, templates, team, offices, reports, billing and invoices.">\n<style>${css}</style>`);
+html = html.replace('</body>', () => `<script type="module">${js}</script>\n</body>`);
+const icon = assets.find((a) => a.endsWith('.svg'));
+if (icon) html = html.replace(`./assets/${icon}`, () => 'data:image/svg+xml;base64,' + fs.readFileSync(`${dir}/assets/${icon}`).toString('base64'));
+fs.writeFileSync(out, html);
+console.log('css', before, '->', css.length, 'html', html.length);

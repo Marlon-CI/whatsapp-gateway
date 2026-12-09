@@ -1,0 +1,1 @@
+psql -q -h localhost -U postgres -c "drop database if exists gateway" -c "create database gateway owner gateway" && cd /home/user/whatsapp-gateway && . /tmp/env.sh && npx tsx src/migrate.ts >/dev/null && npx tsx /home/user/demo/seed.mts 2>&1 | grep -v "^    at" | head -30
