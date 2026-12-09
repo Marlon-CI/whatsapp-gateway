@@ -22,6 +22,8 @@ import { Billing } from './pages/Billing';
 import { Reports } from './pages/Reports';
 import { Plans } from './pages/Plans';
 import { AdminInvoices } from './pages/AdminInvoices';
+import { Help } from './pages/Help';
+import { sectionForPage, type Audience } from './manual';
 
 export function App() {
   const [me, setMe] = useState<Me | null>(null);
@@ -143,6 +145,14 @@ function Login({ brand, onDone, locale, onLocale }: { brand: string; onDone: () 
 interface NavItem {
   path: string;
   label: string;
+  href?: string;
+}
+
+/** Which parts of the manual a user reads first. */
+function audienceOf(me: Me, actingInCompany: boolean): Audience[] {
+  if (me.user.role === 'operator') return actingInCompany ? ['lucelence', 'group'] : ['lucelence'];
+  if (me.user.role === 'company_admin') return [me.user.office_id ? 'office' : 'group'];
+  return [me.user.role === 'company_it' ? 'it' : 'user'];
 }
 
 function Shell({ me: realMe, onLogout, locale, onLocale }: { me: Me; onLogout: () => void; locale: Locale; onLocale: (l: Locale) => void }) {
@@ -155,11 +165,17 @@ function Shell({ me: realMe, onLogout, locale, onLocale }: { me: Me; onLogout: (
   const operator = me.user.role === 'operator' && !actAs;
   // Company IT connects the company's own systems: it only needs API keys and webhooks.
   const it = me.user.role === 'company_it';
+  const audience = audienceOf(realMe, !!actAs);
+  // Help opens the manual at the part about the page you are on.
+  const here = route[0];
+  const helpSection = here && here !== 'help' ? sectionForPage(here, audience)?.id : undefined;
+  const help: NavItem = { path: 'help', label: t('Help'), href: helpSection ? `#/help/${helpSection}` : '#/help' };
   const nav: NavItem[] = operator
-    ? [{ path: 'clients', label: t('Clients') }, { path: 'invoices', label: t('Invoices') }, { path: 'plans', label: t('Plans') }, { path: 'account', label: t('Account') }]
+    ? [{ path: 'clients', label: t('Clients') }, { path: 'invoices', label: t('Invoices') }, { path: 'plans', label: t('Plans') }, help, { path: 'account', label: t('Account') }]
     : it
     ? [
         ...(can(me, 'api.manage') ? [{ path: 'developers', label: t('API & webhooks') }] : []),
+        help,
         { path: 'account', label: t('Account') },
       ]
     : [
@@ -176,6 +192,7 @@ function Shell({ me: realMe, onLogout, locale, onLocale }: { me: Me; onLogout: (
         ...(can(me, 'audit.view') ? [{ path: 'audit', label: t('Audit trail') }] : []),
         ...(can(me, 'api.manage') ? [{ path: 'developers', label: t('API & webhooks') }] : []),
         ...(can(me, 'billing.view') ? [{ path: 'billing', label: t('Billing') }] : []),
+        help,
         { path: 'account', label: t('Account') },
       ];
   const current = route[0] ?? nav[0]!.path;
@@ -183,6 +200,7 @@ function Shell({ me: realMe, onLogout, locale, onLocale }: { me: Me; onLogout: (
 
   let page;
   if (!allowed) page = <p className="muted">{t('This page does not exist.')}</p>;
+  else if (current === 'help') page = <Help key={locale} audience={audience} section={route[1]} />;
   else if (operator)
     page =
       current === 'clients' ? (route[1] ? <ClientDetail id={route[1]} /> : <Clients />)
@@ -234,7 +252,7 @@ function Shell({ me: realMe, onLogout, locale, onLocale }: { me: Me; onLogout: (
         </div>
         <nav aria-label="Main">
           {nav.map((n) => (
-            <a key={n.path} href={`#/${n.path}`} className={n.path === current ? 'active' : ''} aria-current={n.path === current ? 'page' : undefined}>
+            <a key={n.path} href={n.href ?? `#/${n.path}`} className={n.path === current ? 'active' : ''} aria-current={n.path === current ? 'page' : undefined}>
               {n.label}
             </a>
           ))}

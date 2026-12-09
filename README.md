@@ -29,6 +29,8 @@ npm run create-operator -- you@example.com "Your Name"     # prints a password o
 # with Docker: docker compose run --rm api node dist/create-operator.js you@example.com "Your Name"
 ```
 
+**User manual.** The dashboard has a **Help** page with the user manual in English and Dutch, showing first the parts for the reader's user type; the Help link in the menu opens it at the part about the current page. The text lives in `web/src/manual.ts`. Build the same manual as one standalone HTML file with `npx tsx scripts/build-manual.mts out.html "dd-mm-yyyy-hh:mm"`. Update the manual in the same pull request as any change to what users see.
+
 Set `BRAND_NAME` in `.env` to show your brand on the login page and sidebar. During development, `npm run dev:web` serves the dashboard with hot reload on :5173 and proxies the API on :3000.
 
 Security: passwords are hashed with scrypt; sessions are httpOnly cookies (`Secure` in production), stored hashed and ended on password change, disabling or suspension; changes made with a session need an `X-Requested-With: gateway` header against cross-site requests; login is rate-limited.
