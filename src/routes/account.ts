@@ -63,7 +63,7 @@ export async function usageReport(ctx: AppContext, tenantId: string, month: stri
   const sent = metrics.sent ?? 0;
   const messageFees = Math.round(sent * Number(t.per_message_fee_cents));
   // With a plan, the fees are what the plan's invoice for this month would be today.
-  const planInvoices = await buildMonthlyInvoices(ctx.db, tenantId, month);
+  const planInvoices = await buildMonthlyInvoices(ctx.db, tenantId, month, ctx.config.META_CHARGES_MARKUP_PCT);
   if (planInvoices.length) {
     const lines = planInvoices.flatMap((i) => i.lines);
     return {

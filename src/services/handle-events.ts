@@ -8,7 +8,7 @@ import { handleConsentKeyword, noteReply, syncRecipient } from './broadcasts.js'
 
 const STATUS_RANK: Record<string, number> = { queued: 0, accepted: 1, sent: 2, delivered: 3, read: 4, failed: 5 };
 
-/** Stores, counts and forwards one event from Meta. */
+/** Stores, counts and forwards one event from Meta or YCloud. */
 export async function handleEvent(ctx: AppContext, ev: GatewayEvent, log: { warn: (o: object, m: string) => void }): Promise<void> {
   const { db, queues } = ctx;
 
@@ -92,9 +92,10 @@ export async function handleEvent(ctx: AppContext, ev: GatewayEvent, log: { warn
   if (newer) {
     await db.query(
       `UPDATE messages SET status = $2, updated_at = now(), error = COALESCE($3, error),
-              pricing_category = COALESCE($4, pricing_category), billable = COALESCE($5, billable)
+              pricing_category = COALESCE($4, pricing_category), billable = COALESCE($5, billable),
+              meta_cost = COALESCE($6, meta_cost)
         WHERE id = $1`,
-      [msg.id, ev.status, ev.errors ? JSON.stringify(ev.errors) : null, ev.pricing?.category ?? null, ev.pricing?.billable ?? null],
+      [msg.id, ev.status, ev.errors ? JSON.stringify(ev.errors) : null, ev.pricing?.category ?? null, ev.pricing?.billable ?? null, ev.cost ?? null],
     );
     if (ev.status === 'delivered' || (ev.status === 'read' && (STATUS_RANK[msg.status] ?? 0) < STATUS_RANK.delivered!)) {
       await incrementUsage(db, tenantId, 'delivered');

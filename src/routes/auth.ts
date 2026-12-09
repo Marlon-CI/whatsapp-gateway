@@ -42,7 +42,12 @@ export async function authRoutes(app: FastifyInstance, ctx: AppContext) {
     const user = await sessionUser(ctx.db, req.cookies[SESSION_COOKIE]);
     if (!user) return reply.code(401).send({ error: 'unauthorized', brand: ctx.config.BRAND_NAME });
     const tenant = user.tenant_id
-      ? (await ctx.db.query<{ id: string; name: string }>('SELECT id, name FROM tenants WHERE id = $1', [user.tenant_id])).rows[0]
+      ? (
+          await ctx.db.query<{ id: string; name: string; messaging_provider: string }>(
+            'SELECT id, name, COALESCE(messaging_provider, $2) AS messaging_provider FROM tenants WHERE id = $1',
+            [user.tenant_id, ctx.config.MESSAGING_PROVIDER],
+          )
+        ).rows[0]
       : null;
     const office = user.office_id
       ? (await ctx.db.query<{ id: string; name: string; country_code: string }>('SELECT id, name, country_code FROM offices WHERE id = $1', [user.office_id])).rows[0]

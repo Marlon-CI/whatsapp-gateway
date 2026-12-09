@@ -22,6 +22,8 @@ export type GatewayEvent =
       timestamp: string;
       pricing?: { billable?: boolean; category?: string; pricing_model?: string; type?: string };
       errors?: unknown[];
+      /** What Meta charged in USD, when the backend reports it (YCloud does). */
+      cost?: number;
     }
   | {
       /** Coexistence: a message the business sent from the WhatsApp Business app on its phone. */

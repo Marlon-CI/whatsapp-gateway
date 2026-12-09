@@ -2,6 +2,7 @@ import { Worker } from 'bullmq';
 import { loadConfig } from './config.js';
 import { createDb } from './db.js';
 import { GraphClient } from './lib/graph.js';
+import { YCloudClient } from './lib/ycloud.js';
 import { Queue } from 'bullmq';
 import { BOT_QUEUE, BROADCAST_QUEUE, createQueues, createRedis, DELIVERY_QUEUE, SEND_QUEUE, type BotJob, type DeliveryJob, type SendJob } from './queues.js';
 import { runChatbotsForMessage } from './services/chatbots.js';
@@ -9,6 +10,7 @@ import { generateMonthlyInvoices } from './services/billing.js';
 import { broadcastTick, smsShoutSender } from './services/broadcasts.js';
 import { processSend } from './workers/send.js';
 import { processDelivery } from './workers/deliver.js';
+import { checkYCloudBalance } from './services/ycloud-balance.js';
 
 const config = loadConfig();
 const db = createDb(config.DATABASE_URL);
@@ -17,6 +19,7 @@ const ctx = {
   config,
   db,
   graph: new GraphClient({ baseUrl: config.META_GRAPH_BASE_URL, version: config.META_GRAPH_VERSION }),
+  ycloud: config.YCLOUD_API_KEY ? new YCloudClient({ apiKey: config.YCLOUD_API_KEY, baseUrl: config.YCLOUD_BASE_URL }) : undefined,
   queues: createQueues(connection),
 };
 
@@ -34,14 +37,17 @@ const tickQueue = new Queue(BROADCAST_QUEUE, { connection });
 await tickQueue.upsertJobScheduler('broadcast-tick', { every: 30_000 }, { name: 'tick', opts: { removeOnComplete: 100, removeOnFail: 100 } });
 // Draft invoices for last month on the 1st at 06:00 Suriname time; the Lucelence admin checks and sends them.
 await tickQueue.upsertJobScheduler('monthly-invoices', { pattern: '0 6 1 * *', tz: 'America/Paramaribo' }, { name: 'invoices', opts: { removeOnComplete: 24, removeOnFail: 24 } });
+// Every hour: if the prepaid YCloud balance is low, note it in the audit trail (the operator dashboard shows a warning).
+if (ctx.ycloud) await tickQueue.upsertJobScheduler('ycloud-balance', { every: 3_600_000 }, { name: 'ycloud-balance', opts: { removeOnComplete: 24, removeOnFail: 24 } });
 const sendSms = smsShoutSender(config);
 const ticker = new Worker(
   BROADCAST_QUEUE,
   async (job) => {
     if (job.name === 'invoices') {
       const d = new Date();
-      return generateMonthlyInvoices(db, new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 1)).toISOString().slice(0, 7));
+      return generateMonthlyInvoices(db, new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 1)).toISOString().slice(0, 7), undefined, config.META_CHARGES_MARKUP_PCT);
     }
+    if (job.name === 'ycloud-balance') return checkYCloudBalance(ctx);
     return broadcastTick(ctx, { sendSms });
   },
   { connection, concurrency: 1 },

@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { AppContext } from '../context.js';
+import { listFlows } from '../services/channel.js';
 import { requireTenant } from '../auth.js';
 import { audit } from '../db.js';
 import { flowSchema, newState, step, type BotFlow, type BotInput } from '../services/bot-engine.js';
@@ -194,7 +195,7 @@ export async function chatbotRoutes(app: FastifyInstance, ctx: AppContext) {
     const waba = await resolveWaba(db, ctx.config.ENCRYPTION_KEY, req.tenantId!);
     if (!waba) return { data: [] };
     try {
-      const r = await ctx.graph.listFlows(waba.wabaId, waba.token);
+      const r = await listFlows(ctx, waba);
       return { data: r.data.filter((f) => f.status !== 'DEPRECATED') };
     } catch (e: any) {
       return reply.code(502).send({ error: 'meta_error', message: e.message });

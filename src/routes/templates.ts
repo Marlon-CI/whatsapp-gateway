@@ -4,6 +4,7 @@ import type { AppContext } from '../context.js';
 import { requireApiKey } from '../auth.js';
 import { resolveWaba } from '../services/tenants.js';
 import { GraphError } from '../lib/graph.js';
+import { createTemplate, listTemplates } from '../services/channel.js';
 import { audit, type Db } from '../db.js';
 
 /** True when the company switched this template off in ChatShout. */
@@ -29,7 +30,7 @@ export async function templateRoutes(app: FastifyInstance, ctx: AppContext) {
     const waba = await resolveWaba(ctx.db, ctx.config.ENCRYPTION_KEY, req.tenantId!);
     if (!waba) return reply.code(409).send({ error: 'no_whatsapp_account' });
     try {
-      const list = await ctx.graph.listTemplates(waba.wabaId, waba.token, req.query.after);
+      const list = await listTemplates(ctx, waba, req.query.after);
       const { rows } = await ctx.db.query<{ name: string; language: string }>(
         'SELECT name, language FROM template_settings WHERE tenant_id = $1 AND disabled_at IS NOT NULL',
         [req.tenantId],
@@ -48,7 +49,7 @@ export async function templateRoutes(app: FastifyInstance, ctx: AppContext) {
     const waba = await resolveWaba(ctx.db, ctx.config.ENCRYPTION_KEY, req.tenantId!);
     if (!waba) return reply.code(409).send({ error: 'no_whatsapp_account' });
     try {
-      return reply.code(201).send(await ctx.graph.createTemplate(waba.wabaId, waba.token, parsed.data));
+      return reply.code(201).send(await createTemplate(ctx, waba, parsed.data));
     } catch (err) {
       if (err instanceof GraphError) return reply.code(502).send({ error: 'meta_error', message: err.message, meta: err.body });
       throw err;

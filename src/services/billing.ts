@@ -122,7 +122,7 @@ const fmtMonth = (month: string) => new Date(`${month}-01T12:00:00Z`).toLocaleDa
  * pays the extra-office fee and every message it sent at the plan's per-message rate. Prepaid
  * companies already paid for their messages through bundles.
  */
-export async function buildMonthlyInvoices(db: Db, tenantId: string, month: string): Promise<InvoiceDraft[]> {
+export async function buildMonthlyInvoices(db: Db, tenantId: string, month: string, metaMarkupPct = 0): Promise<InvoiceDraft[]> {
   const t = await billingTenant(db, tenantId);
   if (!t?.plan) return [];
   const p = t.plan;
@@ -178,6 +178,19 @@ export async function buildMonthlyInvoices(db: Db, tenantId: string, month: stri
   if (t.chatbot_addon && p.chatbot_addon_cents) group.push(line('Chatbot builder add-on', 1, p.chatbot_addon_cents));
   if (t.ai_agent && ai && Number(p.ai_answer_cents)) group.push(line('AI agent answers', ai, Number(p.ai_answer_cents)));
 
+  // On the YCloud backend Lucelence pays Meta from its prepaid balance, so Meta's charges are passed on here.
+  const meta = (
+    await db.query<{ n: number; usd: string }>(
+      `SELECT count(*)::int AS n, COALESCE(sum(meta_cost), 0)::text AS usd FROM messages
+        WHERE tenant_id = $1 AND direction = 'outbound' AND meta_cost > 0 AND created_at >= $2 AND created_at < $3`,
+      [tenantId, start, end],
+    )
+  ).rows[0]!;
+  if (meta.n) {
+    const cents = Math.round(Number(meta.usd) * 100 * (1 + metaMarkupPct / 100));
+    group.push({ description: `WhatsApp charges by Meta for ${meta.n.toLocaleString('en-US')} messages`, quantity: 1, unit_cents: cents, amount_cents: cents });
+  }
+
   const drafts: InvoiceDraft[] = [{ office_id: null, office_name: null, lines: group, total_cents: 0 }, ...own.filter((d) => d.lines.length)];
   for (const d of drafts) d.total_cents = d.lines.reduce((s, l) => s + l.amount_cents, 0);
   return drafts;
@@ -189,7 +202,7 @@ async function nextNumber(db: Db, at = new Date()): Promise<string> {
 }
 
 /** Creates the draft invoices for one month for every active company with a plan. Skips ones that exist. */
-export async function generateMonthlyInvoices(db: Db, month: string, onlyTenant?: string): Promise<number> {
+export async function generateMonthlyInvoices(db: Db, month: string, onlyTenant?: string, metaMarkupPct = 0): Promise<number> {
   const { rows: tenants } = await db.query<{ id: string; currency: string }>(
     "SELECT id, currency FROM tenants WHERE plan_id IS NOT NULL AND status = 'active' AND ($1::uuid IS NULL OR id = $1)",
     [onlyTenant ?? null],
@@ -197,7 +210,7 @@ export async function generateMonthlyInvoices(db: Db, month: string, onlyTenant?
   const { startDate, endDate } = monthRange(month);
   let made = 0;
   for (const t of tenants) {
-    for (const d of await buildMonthlyInvoices(db, t.id, month)) {
+    for (const d of await buildMonthlyInvoices(db, t.id, month, metaMarkupPct)) {
       const exists = await db.query(
         "SELECT 1 FROM invoices WHERE tenant_id = $1 AND office_id IS NOT DISTINCT FROM $2 AND period_start = $3 AND kind = 'monthly' AND status <> 'void'",
         [t.id, d.office_id, startDate],

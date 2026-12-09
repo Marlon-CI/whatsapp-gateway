@@ -1,3 +1,4 @@
+import { tenantProvider } from '../services/tenants.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { AppContext } from '../context.js';
@@ -35,7 +36,7 @@ export async function billingRoutes(app: FastifyInstance, ctx: AppContext) {
         [req.tenantId],
       ),
     ]);
-    const estimate = await buildMonthlyInvoices(db, req.tenantId!, month);
+    const estimate = await buildMonthlyInvoices(db, req.tenantId!, month, ctx.config.META_CHARGES_MARKUP_PCT);
     return {
       tenant: { name: t.name, currency: t.currency, billing_mode: t.billing_mode, chatbot_addon: t.chatbot_addon, ai_agent: t.ai_agent, prepaid_balance: t.prepaid_balance, billing_email: t.billing_email, billing_address: t.billing_address },
       plan: t.plan,
@@ -48,6 +49,9 @@ export async function billingRoutes(app: FastifyInstance, ctx: AppContext) {
         numbers: numbers.rows[0]!.n,
       },
       estimate,
+      // YCloud companies get Meta's charges on the ChatShout invoice; Meta-direct companies pay Meta themselves.
+      meta_charges_on_invoice: (await tenantProvider(db, req.tenantId!, ctx.config.MESSAGING_PROVIDER)) === 'ycloud'
+        || !!(await db.query("SELECT 1 FROM waba_accounts WHERE tenant_id = $1 AND provider = 'ycloud' LIMIT 1", [req.tenantId])).rowCount,
       credit_requests: requests.rows,
       bundles: t.billing_mode === 'prepaid' ? bundleOptions(t) : [],
     };
@@ -227,7 +231,7 @@ export async function billingAdminRoutes(app: FastifyInstance, ctx: AppContext) 
     const parsed = z.object({ month: monthRe, tenant_id: uuid.optional() }).safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'invalid_request', issues: parsed.error.issues });
     if (parsed.data.month >= thisMonth()) return reply.code(409).send({ error: 'month_not_over', message: 'Invoices are made after the month has ended.' });
-    const made = await generateMonthlyInvoices(db, parsed.data.month, parsed.data.tenant_id);
+    const made = await generateMonthlyInvoices(db, parsed.data.month, parsed.data.tenant_id, ctx.config.META_CHARGES_MARKUP_PCT);
     await audit(db, who(req), 'invoices.generated', parsed.data.tenant_id ?? null, { month: parsed.data.month, made });
     return { made };
   });

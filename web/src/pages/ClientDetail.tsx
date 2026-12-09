@@ -5,8 +5,8 @@ import { Card, Empty, ErrorNote, Field, Loading, OneTimeSecret, PageHeader, Stat
 import { t as tr } from '../i18n';
 
 interface Detail {
-  tenant: { id: string; name: string; status: string; monthly_fee_cents: number; per_message_fee_cents: string; currency: string; created_at: string; ai_agent?: boolean; plan_id: string | null; billing_mode: 'postpaid' | 'prepaid'; chatbot_addon: boolean; prepaid_balance: number };
-  phone_numbers: { phone_number_id: string; display_phone: string | null; verified_name: string | null; is_default: boolean; created_at: string }[];
+  tenant: { id: string; name: string; status: string; monthly_fee_cents: number; per_message_fee_cents: string; currency: string; created_at: string; ai_agent?: boolean; plan_id: string | null; billing_mode: 'postpaid' | 'prepaid'; chatbot_addon: boolean; prepaid_balance: number; messaging_provider: 'meta' | 'ycloud' | null; effective_provider: 'meta' | 'ycloud' };
+  phone_numbers: { phone_number_id: string; display_phone: string | null; verified_name: string | null; is_default: boolean; created_at: string; provider: 'meta' | 'ycloud' }[];
   users: { id: string; email: string; name: string; role: string; disabled_at: string | null; last_login_at: string | null }[];
   api_keys: { id: string; name: string; prefix: string; last_used_at: string | null; revoked_at: string | null; created_at: string }[];
 }
@@ -51,7 +51,7 @@ export function ClientDetail({ id }: { id: string }) {
         <Stat label="Fees so far" value={usage.data ? money(usage.data.gateway_fees.total_cents, usage.data.gateway_fees.currency) : '—'} />
       </div>
       <div className="grid-2">
-        <Onboarding id={t.id} numbers={data.phone_numbers} />
+        <Onboarding id={t.id} numbers={data.phone_numbers} provider={t.effective_provider} onSynced={reload} />
         <Settings tenant={t} onSaved={reload} />
       </div>
       <ClientBilling tenant={t} onSaved={() => { reload(); void usage.reload(); }} />
@@ -70,18 +70,31 @@ export function ClientDetail({ id }: { id: string }) {
   );
 }
 
-function Onboarding({ id, numbers }: { id: string; numbers: Detail['phone_numbers'] }) {
+function Onboarding({ id, numbers, provider, onSynced }: { id: string; numbers: Detail['phone_numbers']; provider: 'meta' | 'ycloud'; onSynced: () => void }) {
   const [link, setLink] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [synced, setSynced] = useState<number | null>(null);
   const make = useSubmit(async () => setLink((await api<{ url: string }>(`/admin/tenants/${id}/onboarding-link`, { method: 'POST' })).url));
+  const sync = useSubmit(async () => {
+    setSynced((await api<{ synced: number }>(`/admin/tenants/${id}/ycloud/sync-numbers`, { method: 'POST' })).synced);
+    onSynced();
+  });
   return (
     <Card title="WhatsApp numbers">
       {!numbers.length ? <Empty>No number connected yet.</Empty> : (
         <ul className="list">{numbers.map((p) => (
-          <li key={p.phone_number_id}><strong>{p.display_phone ?? p.phone_number_id}</strong> <span className="muted">{p.verified_name}</span> {p.is_default && <span className="badge badge-neutral">default</span>}</li>
+          <li key={p.phone_number_id}>
+            <strong>{p.display_phone ?? p.phone_number_id}</strong> <span className="muted">{p.verified_name}</span>{' '}
+            {p.is_default && <span className="badge badge-neutral">default</span>}{' '}
+            <span className="badge badge-neutral">{p.provider === 'ycloud' ? 'via YCloud' : 'Meta direct'}</span>
+          </li>
         ))}</ul>
       )}
-      <p className="muted small">Send the client a link to connect a number through Meta. Links work for 7 days.</p>
+      <p className="muted small">
+        {provider === 'ycloud'
+          ? 'Send the client a link. It opens a ChatShout signup page, then Meta. Meta’s charges are paid from the YCloud balance and passed on in the invoice. Links work for 7 days.'
+          : 'Send the client a link to connect a number through Meta. Links work for 7 days.'}
+      </p>
       {link ? (
         <div className="secret-row">
           <code className="truncate">{link}</code>
@@ -90,34 +103,47 @@ function Onboarding({ id, numbers }: { id: string; numbers: Detail['phone_number
       ) : (
         <button className="btn" disabled={make.busy} onClick={() => void make.submit()}>Create onboarding link</button>
       )}
-      <ErrorNote error={make.error} />
+      {provider === 'ycloud' && (
+        <p>
+          <button className="btn btn-small" disabled={sync.busy} onClick={() => void sync.submit()}>Sync numbers from YCloud</button>
+          {synced !== null && <span className="muted small"> {synced} number{synced === 1 ? '' : 's'} found.</span>}
+        </p>
+      )}
+      <ErrorNote error={make.error ?? sync.error} />
     </Card>
   );
 }
 
 function Settings({ tenant, onSaved }: { tenant: Detail['tenant']; onSaved: () => void }) {
-  const [f, setF] = useState({ name: '', status: 'active', ai: false });
+  const [f, setF] = useState({ name: '', status: 'active', ai: false, provider: '' as '' | 'meta' | 'ycloud' });
   const [saved, setSaved] = useState(false);
   useEffect(() => {
-    setF({ name: tenant.name, status: tenant.status, ai: !!tenant.ai_agent });
+    setF({ name: tenant.name, status: tenant.status, ai: !!tenant.ai_agent, provider: tenant.messaging_provider ?? '' });
   }, [tenant]);
   const { busy, error, submit } = useSubmit(async () => {
     if (f.status === 'suspended' && tenant.status !== 'suspended' && !window.confirm('Suspend this client? Their API keys and logins stop working.')) return;
     await api(`/admin/tenants/${tenant.id}`, {
       method: 'PATCH',
-      body: { name: f.name, status: f.status, ai_agent: f.ai },
+      body: { name: f.name, status: f.status, ai_agent: f.ai, messaging_provider: f.provider || null },
     });
     setSaved(true);
     onSaved();
   });
   return (
-    <Card title="Name and status">
+    <Card title="Settings">
       <form className="form" onSubmit={submit}>
         <Field label="Name"><input value={f.name} onChange={(e) => { setF({ ...f, name: e.target.value }); setSaved(false); }} required /></Field>
         <Field label="Status">
           <select value={f.status} onChange={(e) => { setF({ ...f, status: e.target.value }); setSaved(false); }}>
             <option value="active">Active</option>
             <option value="suspended">Suspended</option>
+          </select>
+        </Field>
+        <Field label="WhatsApp backend" hint="With YCloud, Meta’s charges are paid from the YCloud balance and put on the client’s invoice. Used when the client connects a new number; numbers already connected keep their backend.">
+          <select value={f.provider} onChange={(e) => { setF({ ...f, provider: e.target.value as '' | 'meta' | 'ycloud' }); setSaved(false); }}>
+            <option value="">Platform default</option>
+            <option value="ycloud">YCloud (Lucelence pays Meta)</option>
+            <option value="meta">Meta direct (client pays Meta)</option>
           </select>
         </Field>
         <label className="check">

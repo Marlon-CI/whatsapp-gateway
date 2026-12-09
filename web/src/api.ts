@@ -49,7 +49,7 @@ export interface Me {
     locale: 'en' | 'nl';
     permissions: string[];
   };
-  tenant: { id: string; name: string } | null;
+  tenant: { id: string; name: string; messaging_provider?: 'meta' | 'ycloud' } | null;
   office: { id: string; name: string; country_code: string } | null;
   brand: string;
 }
