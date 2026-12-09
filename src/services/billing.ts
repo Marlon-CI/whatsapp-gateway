@@ -19,7 +19,12 @@ export interface Plan {
   extra_office_cents: number;
   included_numbers: number;
   extra_number_cents: number;
-  ai_answer_cents: string;
+  ai_answer_cents: string; // each AI reply above the included ones
+  ai_addon_cents: number;
+  ai_included_answers: number;
+  ai_own_addon_cents: number;
+  ai_own_answer_cents: string;
+  ai_monthly_limit: number | null;
 }
 
 export interface BillingTenant {
@@ -33,7 +38,53 @@ export interface BillingTenant {
   prepaid_balance: number;
   billing_email: string | null;
   billing_address: string | null;
+  /** The company connected its own Claude key. */
+  ai_own_key: boolean;
+  ai_custom_addon_cents: number | null;
+  ai_custom_included: number | null;
+  ai_custom_answer_cents: string | null;
+  ai_custom_own_addon_cents: number | null;
+  ai_custom_own_answer_cents: string | null;
+  ai_custom_limit: number | null;
   plan: Plan | null;
+}
+
+/** The AI prices that count for one company: its special prices, or else its plan's. */
+export interface AiPrices {
+  addon_cents: number;
+  included: number;
+  answer_cents: number;
+  own_addon_cents: number;
+  own_answer_cents: number;
+  limit: number | null;
+}
+
+export function aiPrices(t: BillingTenant): AiPrices {
+  const p = t.plan;
+  const pick = <T,>(custom: T | null, plan: T | undefined, dflt: T): T => (custom !== null && custom !== undefined ? custom : plan ?? dflt);
+  return {
+    addon_cents: pick(t.ai_custom_addon_cents, p?.ai_addon_cents, 0),
+    included: pick(t.ai_custom_included, p?.ai_included_answers, 0),
+    answer_cents: Number(pick(t.ai_custom_answer_cents, p?.ai_answer_cents, '0')),
+    own_addon_cents: pick(t.ai_custom_own_addon_cents, p?.ai_own_addon_cents, 0),
+    own_answer_cents: Number(pick(t.ai_custom_own_answer_cents, p?.ai_own_answer_cents, '0')),
+    limit: t.ai_custom_limit ?? p?.ai_monthly_limit ?? null,
+  };
+}
+
+export const AI_METRICS = ['ai_answers', 'ai_answers_own', 'ai_handovers', 'ai_limit_hit', 'ai_cost_microusd'] as const;
+
+/** A company's AI use in one month (month: first day, YYYY-MM-01). */
+export async function aiUsage(db: Db, tenantId: string, month: string) {
+  const { rows } = await db.query<{ metric: string; count: string }>(
+    'SELECT metric, count FROM usage_counters WHERE tenant_id = $1 AND month = $2 AND metric = ANY($3)',
+    [tenantId, month, AI_METRICS],
+  );
+  const m = Object.fromEntries(rows.map((r) => [r.metric, Number(r.count)])) as Record<string, number>;
+  const answers = m.ai_answers ?? 0;
+  const own = m.ai_answers_own ?? 0;
+  const handovers = m.ai_handovers ?? 0;
+  return { answers, own_answers: own, handovers, calls: answers + own + handovers, limit_hit: m.ai_limit_hit ?? 0, cost_microusd: m.ai_cost_microusd ?? 0 };
 }
 
 export interface InvoiceLine {
@@ -53,8 +104,10 @@ export interface InvoiceDraft {
 export async function billingTenant(db: Db, tenantId: string): Promise<BillingTenant | null> {
   const { rows } = await db.query(
     `SELECT t.id, t.name, t.status, t.currency, t.billing_mode, t.chatbot_addon, t.ai_agent, t.prepaid_balance,
-            t.billing_email, t.billing_address, to_jsonb(p) AS plan
-       FROM tenants t LEFT JOIN plans p ON p.id = t.plan_id WHERE t.id = $1`,
+            t.billing_email, t.billing_address, (k.tenant_id IS NOT NULL) AS ai_own_key,
+            t.ai_custom_addon_cents, t.ai_custom_included, t.ai_custom_answer_cents, t.ai_custom_own_addon_cents,
+            t.ai_custom_own_answer_cents, t.ai_custom_limit, to_jsonb(p) AS plan
+       FROM tenants t LEFT JOIN plans p ON p.id = t.plan_id LEFT JOIN tenant_ai_keys k ON k.tenant_id = t.id WHERE t.id = $1`,
     [tenantId],
   );
   return (rows[0] as BillingTenant | undefined) ?? null;
@@ -147,9 +200,7 @@ export async function buildMonthlyInvoices(db: Db, tenantId: string, month: stri
     )
   ).rows[0]!.n;
   const numbers = (await db.query<{ n: number }>('SELECT count(*)::int AS n FROM phone_numbers WHERE tenant_id = $1', [tenantId])).rows[0]!.n;
-  const ai = (
-    await db.query<{ n: number }>("SELECT COALESCE(sum(count), 0)::int AS n FROM usage_counters WHERE tenant_id = $1 AND metric = 'ai_answers' AND month = $2", [tenantId, start.toISOString().slice(0, 10)])
-  ).rows[0]!.n;
+  const ai = await aiUsage(db, tenantId, start.toISOString().slice(0, 10));
 
   const overage = Number(p.overage_cents);
   const prepaid = t.billing_mode === 'prepaid';
@@ -178,7 +229,20 @@ export async function buildMonthlyInvoices(db: Db, tenantId: string, month: stri
   }
   if (numbers > p.included_numbers && p.extra_number_cents) group.push(line('Extra WhatsApp numbers', numbers - p.included_numbers, p.extra_number_cents));
   if (t.chatbot_addon && p.chatbot_addon_cents) group.push(line('Chatbot builder add-on', 1, p.chatbot_addon_cents));
-  if (t.ai_agent && ai && Number(p.ai_answer_cents)) group.push(line('AI agent answers', ai, Number(p.ai_answer_cents)));
+  if (t.ai_agent || ai.answers || ai.own_answers) {
+    // The add-on fee follows how the company runs the AI now; replies are billed by the key that answered them.
+    const ap = aiPrices(t);
+    if (t.ai_agent) {
+      const fee = t.ai_own_key ? ap.own_addon_cents : ap.addon_cents;
+      if (fee) group.push(line(`AI agent add-on${t.ai_own_key ? ' (your own AI account)' : ''}, ${label}`, 1, fee));
+    }
+    if (ai.answers || (t.ai_agent && !t.ai_own_key)) {
+      group.push(line(`AI replies: ${ai.answers.toLocaleString('en-US')} (${ap.included.toLocaleString('en-US')} included)`, 0, 0));
+      const over = Math.max(0, ai.answers - ap.included);
+      if (over && ap.answer_cents) group.push(line('AI replies above the included amount', over, ap.answer_cents));
+    }
+    if (ai.own_answers && ap.own_answer_cents) group.push(line('AI replies with your own AI account', ai.own_answers, ap.own_answer_cents));
+  }
 
   // On the YCloud backend Lucelence pays Meta from its prepaid balance, so Meta's charges are passed on here.
   const meta = (

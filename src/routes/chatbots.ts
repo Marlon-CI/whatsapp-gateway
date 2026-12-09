@@ -85,11 +85,13 @@ export async function chatbotRoutes(app: FastifyInstance, ctx: AppContext) {
         ORDER BY b.created_at`,
       [req.tenantId, req.user?.office_id ?? null],
     );
-    const t = await db.query<{ ai_agent: boolean; per_office: boolean | null }>(
-      'SELECT t.ai_agent, p.chatbots_per_office AS per_office FROM tenants t LEFT JOIN plans p ON p.id = t.plan_id WHERE t.id = $1',
+    const t = await db.query<{ ai_agent: boolean; per_office: boolean | null; own_key: string | null }>(
+      `SELECT t.ai_agent, p.chatbots_per_office AS per_office, k.status AS own_key
+         FROM tenants t LEFT JOIN plans p ON p.id = t.plan_id LEFT JOIN tenant_ai_keys k ON k.tenant_id = t.id WHERE t.id = $1`,
       [req.tenantId],
     );
-    return { data: rows, ai_agent: !!t.rows[0]?.ai_agent, per_office: !!t.rows[0]?.per_office, ai_configured: !!(ctx.ai || ctx.config.ANTHROPIC_API_KEY) };
+    const own = t.rows[0]?.own_key ?? null;
+    return { data: rows, ai_agent: !!t.rows[0]?.ai_agent, per_office: !!t.rows[0]?.per_office, ai_configured: !!(ctx.ai || ctx.config.ANTHROPIC_API_KEY || own === 'ok'), ai_own_key: own };
   });
 
   app.post('/v1/chatbots', { preHandler: requireTenant(db, 'chatbots:write') }, async (req, reply) => {

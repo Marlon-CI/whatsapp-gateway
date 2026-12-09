@@ -72,6 +72,7 @@ export const SCOPE_PERMISSION: Record<string, Permission | null> = {
   'billing:read': 'billing.view',
   'billing:write': 'billing.view',
   'reports:read': 'reports.view',
+  'ai:manage': 'api.manage',
 };
 
 export function scopesFor(perms: Permission[]): string[] {

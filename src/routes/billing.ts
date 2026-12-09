@@ -6,7 +6,7 @@ import { requireAdmin, requireTenant } from '../auth.js';
 import { audit } from '../db.js';
 import { metaMarkup } from '../services/settings.js';
 import {
-  approveCreditRequest, billingTenant, buildMonthlyInvoices, bundleOptions, chatbotLimit, generateMonthlyInvoices, monthRange,
+  aiPrices, aiUsage, approveCreditRequest, billingTenant, buildMonthlyInvoices, bundleOptions, chatbotLimit, generateMonthlyInvoices, monthRange,
 } from '../services/billing.js';
 
 const uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
@@ -59,6 +59,7 @@ export async function billingRoutes(app: FastifyInstance, ctx: AppContext) {
         chatbot_limit: chatbotLimit(t),
         offices: offices.rows[0]!.n,
         numbers: numbers.rows[0]!.n,
+        ai: t.ai_agent ? { ...(await aiUsage(db, req.tenantId!, monthRange(month).startDate)), own_key: t.ai_own_key, ...aiPrices(t) } : null,
       },
       estimate,
       // YCloud companies get Meta's charges on the ChatShout invoice; Meta-direct companies pay Meta themselves.
@@ -144,6 +145,11 @@ export async function billingAdminRoutes(app: FastifyInstance, ctx: AppContext) 
     included_numbers: z.number().int().min(0),
     extra_number_cents: z.number().int().min(0),
     ai_answer_cents: z.number().min(0).max(1000),
+    ai_addon_cents: z.number().int().min(0).default(0),
+    ai_included_answers: z.number().int().min(0).default(0),
+    ai_own_addon_cents: z.number().int().min(0).default(0),
+    ai_own_answer_cents: z.number().min(0).max(1000).default(0),
+    ai_monthly_limit: z.number().int().min(0).nullable().default(null),
     active: z.boolean(),
   });
   app.put<{ Params: { id: string } }>('/admin/plans/:id', async (req, reply) => {
@@ -154,10 +160,12 @@ export async function billingAdminRoutes(app: FastifyInstance, ctx: AppContext) 
     const { rows } = await db.query(
       `UPDATE plans SET name = $2, monthly_fee_cents = $3, included_messages = $4, overage_cents = $5, max_chatbots = $6, addon_chatbots = $7,
               chatbot_addon_cents = $8, multi_country = $9, included_offices = $10, extra_office_cents = $11, included_numbers = $12,
-              extra_number_cents = $13, ai_answer_cents = $14, active = $15, chatbots_per_office = $16
+              extra_number_cents = $13, ai_answer_cents = $14, active = $15, ai_addon_cents = $16, ai_included_answers = $17,
+              ai_own_addon_cents = $18, ai_own_answer_cents = $19, ai_monthly_limit = $20, chatbots_per_office = $21
         WHERE id = $1 RETURNING *`,
       [req.params.id, p.name, p.monthly_fee_cents, p.included_messages, p.overage_cents, p.max_chatbots, p.addon_chatbots, p.chatbot_addon_cents,
-        p.multi_country, p.included_offices, p.extra_office_cents, p.included_numbers, p.extra_number_cents, p.ai_answer_cents, p.active, p.chatbots_per_office],
+        p.multi_country, p.included_offices, p.extra_office_cents, p.included_numbers, p.extra_number_cents, p.ai_answer_cents, p.active,
+        p.ai_addon_cents, p.ai_included_answers, p.ai_own_addon_cents, p.ai_own_answer_cents, p.ai_monthly_limit, p.chatbots_per_office],
     );
     if (!rows[0]) return reply.code(404).send({ error: 'not_found' });
     await audit(db, who(req), 'plan.updated', null, { id: req.params.id, ...p });
@@ -172,6 +180,17 @@ export async function billingAdminRoutes(app: FastifyInstance, ctx: AppContext) 
         billing_mode: z.enum(['postpaid', 'prepaid']).optional(),
         chatbot_addon: z.boolean().optional(),
         prepaid_adjust: z.number().int().min(-1_000_000).max(1_000_000).optional(),
+        // Special AI prices for this company; null goes back to the plan's price.
+        ai_custom: z
+          .object({
+            addon_cents: z.number().int().min(0).nullable(),
+            included: z.number().int().min(0).nullable(),
+            answer_cents: z.number().min(0).max(1000).nullable(),
+            own_addon_cents: z.number().int().min(0).nullable(),
+            own_answer_cents: z.number().min(0).max(1000).nullable(),
+            limit: z.number().int().min(0).nullable(),
+          })
+          .optional(),
       })
       .safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'invalid_request', issues: parsed.error.issues });
@@ -183,8 +202,41 @@ export async function billingAdminRoutes(app: FastifyInstance, ctx: AppContext) 
       [req.params.id, b.plan_id !== undefined, b.plan_id ?? null, b.billing_mode ?? null, b.chatbot_addon ?? null, b.prepaid_adjust ?? 0],
     );
     if (!rows[0]) return reply.code(404).send({ error: 'not_found' });
+    if (b.ai_custom) {
+      const a = b.ai_custom;
+      await db.query(
+        `UPDATE tenants SET ai_custom_addon_cents = $2, ai_custom_included = $3, ai_custom_answer_cents = $4, ai_custom_own_addon_cents = $5,
+                ai_custom_own_answer_cents = $6, ai_custom_limit = $7 WHERE id = $1`,
+        [req.params.id, a.addon_cents, a.included, a.answer_cents, a.own_addon_cents, a.own_answer_cents, a.limit],
+      );
+    }
     await audit(db, who(req), 'tenant.billing_updated', req.params.id, b);
     return rows[0];
+  });
+
+  /** The client's AI: prices that count, use and cost this month, and its own key (never the key itself). */
+  app.get<{ Params: { id: string } }>('/admin/tenants/:id/ai', async (req, reply) => {
+    if (!uuid.safeParse(req.params.id).success) return reply.code(404).send({ error: 'not_found' });
+    const t = await billingTenant(db, req.params.id);
+    if (!t) return reply.code(404).send({ error: 'not_found' });
+    const key = (await db.query('SELECT last4, status, error, failed_at, updated_at FROM tenant_ai_keys WHERE tenant_id = $1', [req.params.id])).rows[0] ?? null;
+    return {
+      ai_agent: t.ai_agent,
+      own_key: key,
+      prices: aiPrices(t),
+      custom: {
+        addon_cents: t.ai_custom_addon_cents, included: t.ai_custom_included, answer_cents: t.ai_custom_answer_cents === null ? null : Number(t.ai_custom_answer_cents),
+        own_addon_cents: t.ai_custom_own_addon_cents, own_answer_cents: t.ai_custom_own_answer_cents === null ? null : Number(t.ai_custom_own_answer_cents), limit: t.ai_custom_limit,
+      },
+      usage: await aiUsage(db, req.params.id, monthRange(thisMonth()).startDate),
+    };
+  });
+
+  app.delete<{ Params: { id: string } }>('/admin/tenants/:id/ai-key', async (req, reply) => {
+    if (!uuid.safeParse(req.params.id).success) return reply.code(404).send({ error: 'not_found' });
+    const { rowCount } = await db.query('DELETE FROM tenant_ai_keys WHERE tenant_id = $1', [req.params.id]);
+    if (rowCount) await audit(db, who(req), 'ai.own_key_removed', req.params.id, null);
+    return { ok: true };
   });
 
   app.get('/admin/credit-requests', async () => {
