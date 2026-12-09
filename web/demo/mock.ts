@@ -25,7 +25,7 @@ export const LOGINS: DemoLogin[] = [
   { key: 'operator', email: 'marlon@lucelence.net', name: 'Marlon', role: 'Lucelence admin', company: 'Lucelence', what: 'All clients, plans, invoices and bundle approvals. Can open any company dashboard.' },
   { key: 'sandra', email: 'sandra@assuria.sr', name: 'Sandra Kromodimedjo', role: 'Company admin (group)', company: 'Assuria, all 4 countries', what: 'Everything for Assuria: offices, team, templates, broadcasts, chatbots, billing.' },
   { key: 'ravi', email: 'ravi@assuria.gy', name: 'Ravi Persaud', role: 'Company admin (office)', company: 'Assuria Guyana only', what: 'Admin for one office: sees Guyana only.' },
-  { key: 'priya', email: 'priya@assuria.sr', name: 'Priya Ramdin', role: 'Company user', company: 'Assuria Suriname', what: 'Customer service: inbox for her departments, broadcasts, reports.' },
+  { key: 'priya', email: 'priya@assuria.sr', name: 'Priya Bhagwandin', role: 'Company user', company: 'Assuria Suriname', what: 'Customer service: inbox for her departments, broadcasts, reports.' },
   { key: 'roy', email: 'roy@assuria.sr', name: 'Roy Brunings', role: 'Company IT', company: 'Assuria Suriname', what: 'The IT person: only API keys and webhooks.' },
   { key: 'jerry', email: 'jerry@parasco.sr', name: 'Jerry Ramautar', role: 'Company admin', company: 'Parasco (Starter, prepaid)', what: 'A small prepaid client: bundle balance and plan limits.' },
 ];

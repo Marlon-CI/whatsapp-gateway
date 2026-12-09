@@ -480,8 +480,8 @@ function BroadcastDetail({ id, me }: { id: string; me: Me }) {
 const SAMPLE_ROWS = [
   ['Naam', 'Nummer', 'Polisnummer', 'Bedrag', 'Toestemming'],
   ['Shirley Doekhie', '8812345', 'AU-2291847', 'SRD 612,50', 'ja'],
-  ['Anand Jagessar', '+597 712-3987', 'AU-2290012', 'SRD 488,00', 'ja'],
-  ['Marcia Pengel', '5978456123', 'AU-2288734', 'SRD 1.050,00', 'nee'],
+  ['Arvind Kalloe', '+597 712-3987', 'AU-2290012', 'SRD 488,00', 'ja'],
+  ['Marcia Vlijter', '5978456123', 'AU-2288734', 'SRD 1.050,00', 'nee'],
 ];
 function SampleList() {
   const csv = '\uFEFF' + SAMPLE_ROWS.map((r) => r.join(';')).join('\n') + '\n';

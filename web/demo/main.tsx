@@ -34,10 +34,10 @@ onToast(showToast);
 
 declare const __DEMO_STAMP__: string;
 const SAMPLE = 'Naam;Nummer;Polisnummer;Bedrag;Toestemming\n' + [
-  ['Shirley Doekhie', '8812345', 'AU-2291847', 'SRD 612,50', 'ja'], ['Anand Jagessar', '7123987', 'AU-2290012', 'SRD 488,00', 'ja'], ['Marcia Pengel', '8456123', 'AU-2288734', 'SRD 1.050,00', 'nee'],
+  ['Shirley Doekhie', '8812345', 'AU-2291847', 'SRD 612,50', 'ja'], ['Arvind Kalloe', '7123987', 'AU-2290012', 'SRD 488,00', 'ja'], ['Marcia Vlijter', '8456123', 'AU-2288734', 'SRD 1.050,00', 'nee'],
   ['Errol Sumter', '8776655', 'AU-2287770', 'SRD 735,25', 'ja'], ['Jennifer Lie', '8990011', 'AU-2281190', 'SRD 399,00', 'ja'], ['Ricardo Amatkarijo', '8654321', 'AU-2280051', 'SRD 845,00', 'ja'],
   ['Priscilla Soekhoe', '7445566', 'AU-2279963', 'SRD 512,75', 'ja'], ['Lucien Abena', '8223344', 'AU-2279010', 'SRD 640,00', 'nee'], ['Dennis Tjin', '7334455', 'AU-2278002', 'SRD 1.210,00', 'ja'],
-  ['Gaitrie Mangal', '8667788', 'AU-2277451', 'SRD 455,50', 'ja'], ['Anand Jagessar', '7123987', 'AU-2290012', 'SRD 488,00', 'ja'], ['Onbekend', '12', '', '', ''],
+  ['Gaitrie Mangal', '8667788', 'AU-2277451', 'SRD 455,50', 'ja'], ['Arvind Kalloe', '7123987', 'AU-2290012', 'SRD 488,00', 'ja'], ['Onbekend', '12', '', '', ''],
 ].map((r) => r.join(';')).join('\n');
 
 function DemoPanel({ onSwitch }: { onSwitch: () => void }) {
