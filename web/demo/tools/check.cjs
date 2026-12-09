@@ -5,7 +5,7 @@ const routes = {
   sandra: ['overview', 'inbox', 'broadcasts', 'chatbots', 'messages', 'reports', 'templates', 'replies', 'setup', 'offices', 'team', 'audit', 'developers', 'billing', 'account'],
   ravi: ['overview', 'inbox', 'broadcasts', 'team', 'offices', 'reports'],
   priya: ['overview', 'inbox', 'broadcasts', 'messages', 'reports', 'templates'],
-  roy: ['overview', 'developers', 'messages'],
+  roy: ['developers', 'account'],
   jerry: ['overview', 'billing', 'chatbots', 'offices'],
 };
 (async () => {

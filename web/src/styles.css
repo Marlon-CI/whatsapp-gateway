@@ -427,7 +427,7 @@ tr.off td { opacity: 0.55; }
 .form .row.align-start { align-items: start; }
 
 /* Templates per office, example list on New broadcast */
-.select-small { padding: 4px 8px; font-size: 0.85rem; min-height: 0; }
+.select-small { padding: 4px 8px; font-size: 0.85rem; min-height: 0; width: auto; min-width: 9.5rem; }
 .sample-list { margin-top: 16px; display: grid; gap: 8px; }
 .sample-list ul { margin: 0; padding-left: 18px; display: grid; gap: 2px; }
 .sample-list .btn { justify-self: start; }

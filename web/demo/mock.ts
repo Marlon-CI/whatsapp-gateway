@@ -26,7 +26,7 @@ export const LOGINS: DemoLogin[] = [
   { key: 'sandra', email: 'sandra@assuria.sr', name: 'Sandra Kromodimedjo', role: 'Company admin (group)', company: 'Assuria, all 4 countries', what: 'Everything for Assuria: offices, team, templates, broadcasts, chatbots, billing.' },
   { key: 'ravi', email: 'ravi@assuria.gy', name: 'Ravi Persaud', role: 'Company admin (office)', company: 'Assuria Guyana only', what: 'Admin for one office: sees Guyana only.' },
   { key: 'priya', email: 'priya@assuria.sr', name: 'Priya Ramdin', role: 'Company user', company: 'Assuria Suriname', what: 'Customer service: inbox for her departments, broadcasts, reports.' },
-  { key: 'roy', email: 'roy@assuria.sr', name: 'Roy Brunings', role: 'Company user + API permission', company: 'Assuria Suriname', what: 'The IT person: API keys and webhooks, no inbox.' },
+  { key: 'roy', email: 'roy@assuria.sr', name: 'Roy Brunings', role: 'Company IT', company: 'Assuria Suriname', what: 'The IT person: only API keys and webhooks.' },
   { key: 'jerry', email: 'jerry@parasco.sr', name: 'Jerry Ramautar', role: 'Company admin', company: 'Parasco (Starter, prepaid)', what: 'A small prepaid client: bundle balance and plan limits.' },
 ];
 
@@ -65,7 +65,7 @@ const can = (scope: string, perm: string) => login === 'operator' || me(scope)?.
 const tenantName = (scope: string) => body(scope, '/v1/overview')?.tenant?.name ?? '';
 
 // ---- templates (the real app reads them from Meta/YCloud) ----
-type Tpl = { id: string; name: string; language: string; category: string; status: string; disabled?: boolean; components: { type: string; text?: string }[] };
+type Tpl = { id: string; name: string; language: string; category: string; status: string; disabled?: boolean; office_id?: string | null; office_name?: string | null; country_code?: string | null; components: { type: string; text?: string }[] };
 const T = (name: string, language: string, category: string, text: string, status = 'APPROVED'): Tpl => ({ id: `${name}_${language}`, name, language, category, status, components: [{ type: 'BODY', text }] });
 const ASSURIA: Tpl[] = [
   T('premie_herinnering', 'nl', 'UTILITY', 'Beste {{1}}, de premie voor uw polis {{2}} van {{3}} staat nog open. Betaal vóór het einde van de maand om uw dekking te behouden. Vragen? Antwoord op dit bericht.'),
@@ -94,8 +94,22 @@ const templates: Record<string, Tpl[]> = {};
 function tplFor(scope: string): Tpl[] {
   const name = tenantName(scope);
   const key = me(scope)?.tenant?.id ?? scope;
-  return (templates[key] ??= (name.startsWith('Assuria') ? ASSURIA : GENERIC(name)).map((x) => ({ ...x, disabled: x.name === 'actie_zomer_2026' })));
+  return (templates[key] ??= (name.startsWith('Assuria') ? ASSURIA : GENERIC(name)).map((x) => {
+    // Assuria templates belong to the office (country) that uses them; the verification code is for every office.
+    const cc = !name.startsWith('Assuria') || x.name === 'verificatie_code' ? null : TPL_COUNTRY[x.name] ?? 'SR';
+    return { ...x, disabled: x.name === 'actie_zomer_2026', ...officeTag(scope, cc) };
+  }));
 }
+const TPL_COUNTRY: Record<string, string> = { premium_reminder: 'GY', claim_update: 'GY', hurricane_notice: 'TT', rekordatorio_premie: 'CW', pasku_greeting: 'CW' };
+const officesOf = (scope: string): any[] => {
+  const own = body(scope, '/v1/offices')?.data ?? [];
+  return own.length > 1 || !tenantName(scope).startsWith('Assuria') ? own : body('sandra', '/v1/offices')?.data ?? own;
+};
+function officeTag(scope: string, cc: string | null, id?: string | null) {
+  const o = officesOf(scope).find((x) => (id ? x.id === id : cc && x.country_code === cc));
+  return { office_id: o?.id ?? null, office_name: o?.name ?? null, country_code: o?.country_code ?? null };
+}
+const myOffice = (scope: string): string | null => (login === 'operator' ? null : myUser(scope)?.office_id ?? null);
 
 // ---- conversations ----
 const CONV_ALL = '/v1/conversations?view=all&status=all&limit=200';
@@ -207,7 +221,8 @@ async function route(method: string, url: URL, headers: Record<string, string>, 
     if (path === '/v1/templates') {
       const ov = body(scope, '/v1/overview');
       if (ov && !ov.phone_numbers?.length) return json(409, { error: 'no_whatsapp_account' });
-      return ok({ data: tplFor(scope), paging: {} });
+      const off = myOffice(scope);
+      return ok({ data: tplFor(scope).filter((t) => !off || !t.office_id || t.office_id === off), paging: {} });
     }
     if (path === '/v1/whatsapp-flows') return ok({ data: [{ id: '1187420953221', name: 'Schade melden (formulier)', status: 'PUBLISHED' }, { id: '1187420953888', name: 'Adres wijzigen', status: 'PUBLISHED' }, { id: '1187420954001', name: 'Offerte reisverzekering', status: 'DRAFT' }] });
     if (path === '/admin/ycloud/balance') return ok({ configured: true, amount: 412.58, currency: 'USD', low: false, threshold: 100 });
@@ -293,14 +308,23 @@ async function route(method: string, url: URL, headers: Record<string, string>, 
   // Templates
   if ((r = /^\/v1\/templates\/([^/]+)\/([^/]+)\/disabled$/.exec(path))) {
     const tp = tplFor(scope).find((x) => x.name === decodeURIComponent(r![1]!) && x.language === decodeURIComponent(r![2]!));
+    if (myOffice(scope) && tp?.office_id !== myOffice(scope)) return json(403, { error: 'other_office', message: 'Only your group admin can change templates of other offices or of all offices.' });
     if (tp) tp.disabled = reqBody.disabled;
     addAudit(scope, reqBody.disabled ? 'template.disabled' : 'template.enabled', { name: tp?.name, language: tp?.language });
     return ok({ name: tp?.name, language: tp?.language, disabled: reqBody.disabled });
   }
+  if ((r = /^\/v1\/templates\/([^/]+)\/([^/]+)\/office$/.exec(path))) {
+    if (myOffice(scope)) return json(403, { error: 'group_admin_only' });
+    const tp = tplFor(scope).find((x) => x.name === decodeURIComponent(r![1]!) && x.language === decodeURIComponent(r![2]!));
+    if (tp) Object.assign(tp, officeTag(scope, null, reqBody.office_id ?? null), reqBody.office_id ? {} : { office_id: null, office_name: null, country_code: null });
+    addAudit(scope, 'template.office_set', { name: tp?.name, language: tp?.language, office_id: reqBody.office_id ?? null });
+    return ok({ name: tp?.name, language: tp?.language, office_id: reqBody.office_id ?? null });
+  }
   if (path === '/v1/templates' && m === 'POST') {
     const text = reqBody.components?.find((c: any) => c.type === 'BODY')?.text ?? '';
-    const tp = T(reqBody.name, reqBody.language, reqBody.category, text, 'PENDING');
+    const tp: Tpl = { ...T(reqBody.name, reqBody.language, reqBody.category, text, 'PENDING'), ...officeTag(scope, null, myOffice(scope) ?? reqBody.office_id ?? null) };
     tplFor(scope).unshift(tp);
+    addAudit(scope, 'template.created', { name: tp.name, language: tp.language, office_id: tp.office_id });
     toast('Demo: in the live app Meta reviews the template, usually within minutes.');
     return json(201, { id: tp.id, status: 'PENDING', category: reqBody.category });
   }
