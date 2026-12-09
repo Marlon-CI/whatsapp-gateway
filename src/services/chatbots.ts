@@ -1,6 +1,8 @@
 import type { AppContext } from '../context.js';
-import { incrementUsage } from '../db.js';
-import { createAiAgent } from './ai-agent.js';
+import { audit, incrementUsage, monthStart } from '../db.js';
+import { decrypt } from '../lib/crypto.js';
+import { aiCostMicroUsd, aiKeyProblem, createAiAgent, type AiUsage } from './ai-agent.js';
+import { aiPrices, aiUsage, billingTenant } from './billing.js';
 import { flowSchema, inputFromMessage, newState, step, type AiTurn, type BotAction, type BotFlow, type BotInput, type BotState, type BotLanguage, type EngineDeps } from './bot-engine.js';
 import { previewOf } from './conversations.js';
 import { apiCaller } from './bot-api.js';
@@ -36,17 +38,61 @@ interface BotRow {
   keywords: string[];
 }
 
-/** The AI agent for a company, or none when the add-on is off or no API key is set. */
+/** Adds what one call on Lucelence's key used at Anthropic to the company's monthly counters. */
+async function recordAiCost(ctx: AppContext, tenantId: string, u: AiUsage): Promise<void> {
+  const rows: [string, number][] = [
+    ['ai_input_tokens', u.input_tokens],
+    ['ai_output_tokens', u.output_tokens],
+    ['ai_cache_read_tokens', u.cache_read_tokens],
+    ['ai_cache_write_tokens', u.cache_write_tokens],
+    ['ai_cost_microusd', aiCostMicroUsd(u)],
+  ];
+  for (const [metric, n] of rows) if (n) await incrementUsage(ctx.db, tenantId, metric, n);
+}
+
+/**
+ * The AI agent for a company, or none when the add-on is off or no key is available.
+ * It runs on the company's own Claude key when one is connected, otherwise on Lucelence's key.
+ * Every AI step is counted: replies (billed) apart from hand-overs (never billed). Above the
+ * monthly limit, AI steps hand the chat to a colleague without calling the AI.
+ */
 export async function aiFor(ctx: AppContext, tenantId: string): Promise<EngineDeps['ai']> {
-  const { rows } = await ctx.db.query<{ name: string; ai_agent: boolean }>('SELECT name, ai_agent FROM tenants WHERE id = $1', [tenantId]);
-  const t = rows[0];
+  const t = await billingTenant(ctx.db, tenantId);
   if (!t?.ai_agent) return undefined;
-  if (ctx.ai) return ctx.ai;
-  if (!ctx.config.ANTHROPIC_API_KEY) return undefined;
-  const agent = createAiAgent({ apiKey: ctx.config.ANTHROPIC_API_KEY, company: t.name });
+  const key = (
+    await ctx.db.query<{ key_enc: string; status: 'ok' | 'failed' }>('SELECT key_enc, status FROM tenant_ai_keys WHERE tenant_id = $1', [tenantId])
+  ).rows[0];
+  const own = !!key;
+  let agent: EngineDeps['ai'];
+  if (ctx.ai) agent = ctx.ai;
+  else if (key) agent = createAiAgent({ apiKey: decrypt(key.key_enc, ctx.config.ENCRYPTION_KEY), company: t.name });
+  else if (ctx.config.ANTHROPIC_API_KEY) agent = createAiAgent({ apiKey: ctx.config.ANTHROPIC_API_KEY, company: t.name, onUsage: (u) => recordAiCost(ctx, tenantId, u) });
+  if (!agent) return undefined;
+  const run = agent;
+  const { limit } = aiPrices(t);
+
   return async (node, history, vars) => {
-    const res = await agent(node, history, vars);
-    await incrementUsage(ctx.db, tenantId, 'ai_answers');
+    if (key?.status === 'failed') return { kind: 'handover', reason: "The company's own AI key does not work. A colleague answers until it is fixed." };
+    if (limit !== null) {
+      const used = await aiUsage(ctx.db, tenantId, monthStart());
+      if (used.calls >= limit) {
+        await incrementUsage(ctx.db, tenantId, 'ai_limit_hit');
+        if (!used.limit_hit) await audit(ctx.db, 'system', 'ai.limit_reached', tenantId, { limit });
+        return { kind: 'handover', reason: 'The AI agent reached its monthly limit. A colleague answers until next month.' };
+      }
+    }
+    let res;
+    try {
+      res = await run(node, history, vars);
+    } catch (e) {
+      const problem = own ? aiKeyProblem(e) : null;
+      if (problem) {
+        await ctx.db.query("UPDATE tenant_ai_keys SET status = 'failed', error = $2, failed_at = now(), updated_at = now() WHERE tenant_id = $1", [tenantId, problem]);
+        await audit(ctx.db, 'system', 'ai.own_key_failed', tenantId, { error: problem });
+      }
+      throw e;
+    }
+    await incrementUsage(ctx.db, tenantId, res.kind === 'reply' ? (own ? 'ai_answers_own' : 'ai_answers') : 'ai_handovers');
     return res;
   };
 }

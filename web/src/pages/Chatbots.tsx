@@ -105,7 +105,7 @@ export function Chatbots({ me, id }: { me: Me; id?: string }) {
 }
 
 function BotList({ me }: { me: Me }) {
-  const { data, error, loading } = useApi<{ data: BotRow[]; ai_agent: boolean; ai_configured: boolean }>('/v1/chatbots');
+  const { data, error, loading } = useApi<{ data: BotRow[]; ai_agent: boolean; ai_configured: boolean; ai_own_key?: 'ok' | 'failed' | null }>('/v1/chatbots');
   const [name, setName] = useState('');
   const [err, setErr] = useState<string | null>(null);
   const edit = can(me, 'chatbots.manage');
@@ -124,6 +124,9 @@ function BotList({ me }: { me: Me }) {
         <p className={`note ${data.ai_agent ? 'note-ok' : 'note-info'}`}>
           {data.ai_agent ? t('The AI agent add-on is on for your company.') : t('The AI agent add-on is off. AI steps hand the customer to a colleague. Ask Lucelence to switch it on.')}
         </p>
+      )}
+      {data?.ai_agent && data.ai_own_key === 'failed' && (
+        <p className="note note-error">{t('Your own AI key does not work. AI steps hand the customer to a colleague until a working key is saved under API & webhooks.')}</p>
       )}
       <Card>
         <ErrorNote error={error ?? err} />

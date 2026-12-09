@@ -21,6 +21,11 @@ export interface PlanRow {
   included_numbers: number;
   extra_number_cents: number;
   ai_answer_cents: string;
+  ai_addon_cents: number;
+  ai_included_answers: number;
+  ai_own_addon_cents: number;
+  ai_own_answer_cents: string;
+  ai_monthly_limit: number | null;
   active: boolean;
 }
 
@@ -48,6 +53,8 @@ function PlanEditor({ plan, onSaved }: { plan: PlanRow; onSaved: () => void }) {
     bots: plan.max_chatbots === null ? '' : String(plan.max_chatbots), addonBots: String(plan.addon_chatbots), addon: d(plan.chatbot_addon_cents),
     multi: plan.multi_country, offices: String(plan.included_offices), office: d(plan.extra_office_cents),
     numbers: String(plan.included_numbers), number: d(plan.extra_number_cents), ai: d(plan.ai_answer_cents), active: plan.active,
+    aiAddon: d(plan.ai_addon_cents), aiIncluded: String(plan.ai_included_answers), aiOwnAddon: d(plan.ai_own_addon_cents),
+    aiOwn: d(plan.ai_own_answer_cents), aiLimit: plan.ai_monthly_limit === null ? '' : String(plan.ai_monthly_limit),
   });
   const [f, setF] = useState(init);
   const [saved, setSaved] = useState(false);
@@ -64,6 +71,8 @@ function PlanEditor({ plan, onSaved }: { plan: PlanRow; onSaved: () => void }) {
         max_chatbots: f.bots === '' ? null : Number(f.bots), addon_chatbots: Number(f.addonBots), chatbot_addon_cents: c(f.addon),
         multi_country: f.multi, included_offices: Number(f.offices), extra_office_cents: c(f.office),
         included_numbers: Number(f.numbers), extra_number_cents: c(f.number), ai_answer_cents: Number(f.ai) * 100, active: f.active,
+        ai_addon_cents: c(f.aiAddon), ai_included_answers: Number(f.aiIncluded), ai_own_addon_cents: c(f.aiOwnAddon),
+        ai_own_answer_cents: Number(f.aiOwn) * 100, ai_monthly_limit: f.aiLimit === '' ? null : Number(f.aiLimit),
       },
     });
     setSaved(true);
@@ -93,8 +102,19 @@ function PlanEditor({ plan, onSaved }: { plan: PlanRow; onSaved: () => void }) {
         <div className="row">
           <Field label={t('Numbers included')}><input type="number" min="0" step="1" value={f.numbers} onChange={set('numbers')} /></Field>
           <Field label={t('Extra number ($)')}><input type="number" min="0" step="0.01" value={f.number} onChange={set('number')} /></Field>
-          <Field label={t('AI answer ($)')}><input type="number" min="0" step="0.001" value={f.ai} onChange={set('ai')} /></Field>
         </div>
+        <h3 className="small">{t('AI agent add-on')}</h3>
+        <div className="row">
+          <Field label={t('Add-on per month ($)')}><input type="number" min="0" step="0.01" value={f.aiAddon} onChange={set('aiAddon')} /></Field>
+          <Field label={t('AI replies included')}><input type="number" min="0" step="1" value={f.aiIncluded} onChange={set('aiIncluded')} /></Field>
+          <Field label={t('Each extra AI reply ($)')}><input type="number" min="0" step="0.001" value={f.ai} onChange={set('ai')} /></Field>
+        </div>
+        <div className="row">
+          <Field label={t('Add-on with own AI ($)')} hint={t('When the client connects its own Claude key')}><input type="number" min="0" step="0.01" value={f.aiOwnAddon} onChange={set('aiOwnAddon')} /></Field>
+          <Field label={t('Each AI reply with own AI ($)')}><input type="number" min="0" step="0.001" value={f.aiOwn} onChange={set('aiOwn')} /></Field>
+          <Field label={t('AI limit a month')} hint={t('AI steps; then chats go to the inbox. Empty = no limit')}><input type="number" min="0" step="1" value={f.aiLimit} onChange={set('aiLimit')} /></Field>
+        </div>
+        <p className="muted small">{t('Hand-overs to a colleague are never billed.')}</p>
         <label className="check"><input type="checkbox" checked={f.multi} onChange={set('multi')} /><span>{t('Offices in more countries')}</span></label>
         <label className="check"><input type="checkbox" checked={f.active} onChange={set('active')} /><span>{t('Can be chosen for new clients')}</span></label>
         <ErrorNote error={error} />

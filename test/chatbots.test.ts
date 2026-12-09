@@ -244,6 +244,9 @@ describe.skipIf(!DB_URL)('chatbots on customer messages', () => {
     expect(s.status).toBe('handover');
     const note = await db.query('SELECT body FROM conversation_notes WHERE conversation_id = $1', [c3]);
     expect(note.rows[0].body).toContain('AI agent: Customer asks for a person');
+    // One AI reply is billable; the hand-over is counted apart and never billed.
+    const counters = await db.query<{ metric: string; count: string }>("SELECT metric, count FROM usage_counters WHERE tenant_id = $1 AND metric LIKE 'ai_%'", [tenant.id]);
+    expect(Object.fromEntries(counters.rows.map((r) => [r.metric, Number(r.count)]))).toEqual({ ai_answers: 1, ai_handovers: 1 });
 
     // A colleague replying stops a running bot.
     await customer('5978004444', 'wamid.10', text('Hoi'));
