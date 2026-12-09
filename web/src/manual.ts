@@ -200,14 +200,14 @@ export const MANUAL: Chapter[] = [
 <li>On <b>Clients</b>, press <b>New client</b>. Fill in the name, choose a plan and how they pay: <b>Monthly afterwards</b> (postpaid) or <b>In advance (bundles)</b> (prepaid). Press <b>Create</b>.</li>
 <li>On the client page, choose the <b>WhatsApp backend</b>: <b>YCloud</b> (Lucelence pays Meta and passes the charges on in the invoice) or <b>Meta direct</b> (the client pays Meta with its own card).</li>
 <li>Under the owner login, fill in the name and email of the client's first company admin and press <b>Add owner login</b>. Copy the temporary password that appears: it is shown only once. Send it to the client in a safe way.</li>
-<li>Optional: switch on the <b>AI agent add-on</b> or, on Starter, the <b>Chatbot builder add-on</b>.</li>
+<li>Optional: switch on the <b>AI agent add-on</b> (see "AI agent: prices, limits and cost per client") or, on Starter, the <b>Chatbot builder add-on</b>.</li>
 </ol>
 <p>Here you can also change the plan, switch between postpaid and prepaid, correct a prepaid balance, or set the status to suspended. A suspended client cannot sign in or send.</p>`,
           nl: `<ol>
 <li>Druk op <b>Klanten</b> op <b>New client</b>. Vul de naam in, kies een abonnement en hoe ze betalen: <b>Monthly afterwards</b> (achteraf) of <b>In advance (bundles)</b> (vooraf). Druk op <b>Create</b>.</li>
 <li>Kies op de klantpagina de <b>WhatsApp backend</b>: <b>YCloud</b> (Lucelence betaalt Meta en rekent de kosten door op de factuur) of <b>Meta direct</b> (de klant betaalt Meta met een eigen kaart).</li>
 <li>Vul bij de owner login naam en e-mail van de eerste bedrijfsbeheerder in en druk op <b>Add owner login</b>. Kopieer het tijdelijke wachtwoord dat verschijnt: het wordt maar één keer getoond. Stuur het veilig naar de klant.</li>
-<li>Eventueel: zet de <b>AI agent add-on</b> aan, of op Starter de <b>Chatbot builder add-on</b>.</li>
+<li>Eventueel: zet de <b>AI agent add-on</b> aan (zie "AI-assistent: prijzen, limieten en kosten per klant"), of op Starter de <b>Chatbot builder add-on</b>.</li>
 </ol>
 <p>Hier wijzigt u ook het abonnement, wisselt u tussen achteraf en vooraf betalen, corrigeert u een prepaid saldo of zet u de status op geschorst. Een geschorste klant kan niet inloggen en niet versturen.</p>`,
         },
@@ -246,6 +246,18 @@ export const MANUAL: Chapter[] = [
 <p>Under <b>Meta charges and YCloud balance</b> you set the <b>margin on Meta's charges</b> (in %, 0 means at cost) for clients on YCloud, and the balance below which ChatShout warns you.</p>`,
           nl: `<p><b>Abonnementen</b> bevat Starter, Business en Enterprise. Per abonnement stelt u het maandbedrag in, de inbegrepen berichten, de prijs per extra bericht, chatbots, vestigingen, nummers en de prijs per AI-antwoord. Druk op <b>Abonnement opslaan</b>. Een wijziging telt vanaf de volgende factuur van elk bedrijf met dat abonnement. Zet <b>Te kiezen voor nieuwe klanten</b> uit om een abonnement niet meer aan te bieden.</p>
 <p>Onder <b>Meta charges and YCloud balance</b> stelt u de <b>marge op Meta's kosten</b> in (in %, 0 is kostprijs) voor klanten op YCloud, en het saldo waaronder ChatShout u waarschuwt.</p>`,
+        },
+      },
+      {
+        id: 'client-ai',
+        title: { en: 'AI agent: prices, limits and cost per client', nl: 'AI-assistent: prijzen, limieten en kosten per klant' },
+        pages: ['clients', 'plans'],
+        roles: L,
+        body: {
+          en: `<p>On <b>Plans</b>, under <b>AI agent add-on</b>, set per plan the add-on fee per month, the AI replies included, the price per extra AI reply, the add-on fee and price per reply for clients with their own Claude key, and an optional <b>AI limit a month</b>. Hand-overs to a colleague are never billed.</p>
+<p>Switch the add-on on for a client with <b>AI agent add-on</b> on its page. The <b>AI agent</b> card there shows this month's AI replies, free hand-overs, what Lucelence's Anthropic account cost for this client, and the limit. Under <b>Special AI prices for this client</b> you can set other prices or another limit; empty fields use the plan. If the client connected its own key, you see its last 4 characters and status, and can remove it.</p>`,
+          nl: `<p>Stel op <b>Abonnementen</b>, onder <b>AI agent add-on</b>, per abonnement in: het add-on bedrag per maand, de inbegrepen AI-antwoorden, de prijs per extra AI-antwoord, het add-on bedrag en de prijs per antwoord voor klanten met een eigen Claude-sleutel, en eventueel een <b>AI limit a month</b> (AI-limiet per maand). Doorgeven aan een collega wordt nooit gefactureerd.</p>
+<p>Zet de add-on voor een klant aan met <b>AI agent add-on</b> op de klantpagina. De kaart <b>AI agent</b> daar toont de AI-antwoorden van deze maand, gratis doorgiftes, wat het Anthropic-account van Lucelence voor deze klant kostte, en de limiet. Onder <b>Special AI prices for this client</b> stelt u andere prijzen of een andere limiet in; lege velden gebruiken het abonnement. Heeft de klant een eigen sleutel gekoppeld, dan ziet u de laatste 4 tekens en de status, en kunt u hem verwijderen.</p>`,
         },
       },
       {
@@ -710,14 +722,24 @@ export const MANUAL: Chapter[] = [
       },
       {
         id: 'chatbots-ai',
-        title: { en: 'The AI agent add-on', nl: 'De AI-agent add-on' },
+        title: { en: 'The AI agent add-on', nl: 'De add-on AI-assistent' },
         pages: ['chatbots'],
         roles: { lucelence: 'y', group: 'y', office: 'o', user: 's' },
         body: {
-          en: `<p>With the AI agent add-on, an <b>AI agent</b> block answers customer questions in its own words, based on instructions and knowledge you write (for example your products and opening hours). After a set number of turns, or when it cannot help, it hands over to a department. Lucelence switches the add-on on per company; each AI answer is billed.</p>
-<p>Meta allows chatbots for your own business tasks only, not general AI chat. Keep the AI agent on your own subjects. Without the add-on, AI steps hand the customer straight to a colleague.</p>`,
-          nl: `<p>Met de AI-agent add-on beantwoordt een <b>AI-assistent</b>-blok vragen van klanten in eigen woorden, op basis van instructies en kennis die u schrijft (bijvoorbeeld uw producten en openingstijden). Na een ingesteld aantal beurten, of als het niet kan helpen, geeft het door aan een afdeling. Lucelence zet de add-on per bedrijf aan; elk AI-antwoord wordt gefactureerd.</p>
-<p>Meta staat chatbots alleen toe voor uw eigen bedrijfstaken, niet voor algemene AI-chat. Houd de AI-agent bij uw eigen onderwerpen. Zonder add-on geven AI-stappen de klant direct door aan een collega.</p>`,
+          en: `<p>With the AI agent add-on, an <b>AI agent</b> block answers customer questions in its own words, based on instructions and knowledge you write (for example your products and opening hours). After a set number of turns, or when it cannot help, it hands over to a department. Lucelence switches the add-on on per company.</p>
+<ul>
+<li><b>Cost</b>: a monthly add-on fee with a number of AI replies included, then a price per extra AI reply. When the AI hands a chat to a colleague, that is never billed. <b>Billing</b> shows how many AI replies you used this month.</li>
+<li><b>Your own Claude account</b> (optional): your company can connect its own Anthropic key under <b>API &amp; webhooks</b>. Anthropic then bills you directly, and ChatShout charges a lower add-on fee plus a small fee per AI reply. See "Use your own Claude key".</li>
+<li><b>Monthly limit</b>: if your company has an AI limit and reaches it, AI steps hand the chat to the inbox for the rest of the month.</li>
+</ul>
+<p>Meta allows chatbots for your own business tasks only, not general AI chat. Keep the AI agent on your own subjects. Without the add-on, or when your own key stops working, AI steps hand the customer straight to a colleague.</p>`,
+          nl: `<p>Met de add-on AI-assistent beantwoordt een <b>AI-assistent</b>-blok vragen van klanten in eigen woorden, op basis van instructies en kennis die u schrijft (bijvoorbeeld uw producten en openingstijden). Na een ingesteld aantal beurten, of als het niet kan helpen, geeft het door aan een afdeling. Lucelence zet de add-on per bedrijf aan.</p>
+<ul>
+<li><b>Kosten</b>: een vast bedrag per maand met een aantal AI-antwoorden inbegrepen, daarna een prijs per extra AI-antwoord. Als de AI een chat aan een collega doorgeeft, wordt dat nooit gefactureerd. <b>Facturatie</b> toont hoeveel AI-antwoorden u deze maand gebruikte.</li>
+<li><b>Uw eigen Claude-account</b> (optioneel): uw bedrijf kan onder <b>API &amp; webhooks</b> een eigen Anthropic-sleutel koppelen. Anthropic factureert u dan rechtstreeks, en ChatShout rekent een lager add-on bedrag plus een klein bedrag per AI-antwoord. Zie "Uw eigen Claude-sleutel gebruiken".</li>
+<li><b>Maandlimiet</b>: heeft uw bedrijf een AI-limiet en is die bereikt, dan geven AI-stappen de chat de rest van de maand door aan de inbox.</li>
+</ul>
+<p>Meta staat chatbots alleen toe voor uw eigen bedrijfstaken, niet voor algemene AI-chat. Houd de AI-assistent bij uw eigen onderwerpen. Zonder add-on, of als uw eigen sleutel niet meer werkt, geven AI-stappen de klant direct door aan een collega.</p>`,
         },
       },
     ],
@@ -794,6 +816,26 @@ export const MANUAL: Chapter[] = [
 <p>Controleer elke oproep: de header <code>X-Gateway-Signature: t=&lt;unix-tijd&gt;,v1=&lt;hex&gt;</code> waarbij <code>v1 = HMAC-SHA256(secret, "&lt;t&gt;.&lt;ruwe body&gt;")</code>. Druk op <b>New signing secret</b> om het te vervangen.</p>`,
         },
       },
+      {
+        id: 'own-ai-key',
+        title: { en: 'Use your own Claude key for the AI agent', nl: 'Uw eigen Claude-sleutel gebruiken voor de AI-assistent' },
+        pages: ['developers'],
+        roles: { lucelence: 'y', group: 'y', it: 'y' },
+        body: {
+          en: `<p>The AI agent in your chatbots uses Claude, by Anthropic. Normally it runs on Lucelence's account, as part of the AI add-on. If your company prefers its own Anthropic account:</p>
+<ol>
+<li>Create an API key at console.anthropic.com under API keys. It starts with <code>sk-ant-</code>.</li>
+<li>On <b>API &amp; webhooks</b>, under <b>Your own AI (Claude)</b>, paste it in <b>Anthropic API key</b> and press <b>Check and save</b>. ChatShout checks the key first and stores it encrypted. Afterwards only the last 4 characters are shown.</li>
+</ol>
+<p>Anthropic then bills you directly for the AI use, and your ChatShout invoice shows the add-on fee for your own AI plus a fee per AI reply. If Anthropic refuses the key later (for example no credit), you see a warning and AI steps hand chats to your colleagues until you save a working key with <b>Replace the key</b>. <b>Remove key</b> switches back to Lucelence's AI at the normal add-on prices.</p>`,
+          nl: `<p>De AI-assistent in uw chatbots gebruikt Claude, van Anthropic. Normaal werkt die op het account van Lucelence, als onderdeel van de AI add-on. Wil uw bedrijf liever een eigen Anthropic-account:</p>
+<ol>
+<li>Maak een API-sleutel aan op console.anthropic.com onder API keys. Die begint met <code>sk-ant-</code>.</li>
+<li>Plak hem op <b>API &amp; webhooks</b>, onder <b>Uw eigen AI (Claude)</b>, in <b>Anthropic API-sleutel</b> en druk op <b>Controleren en opslaan</b>. ChatShout controleert de sleutel eerst en bewaart hem versleuteld. Daarna worden alleen de laatste 4 tekens getoond.</li>
+</ol>
+<p>Anthropic factureert u dan rechtstreeks voor het AI-gebruik, en op uw ChatShout-factuur staan het add-on bedrag voor uw eigen AI plus een bedrag per AI-antwoord. Weigert Anthropic de sleutel later (bijvoorbeeld geen tegoed), dan ziet u een waarschuwing en geven AI-stappen chats door aan uw collega's tot u met <b>Sleutel vervangen</b> een werkende sleutel opslaat. <b>Sleutel verwijderen</b> schakelt terug naar de AI van Lucelence tegen de normale add-on prijzen.</p>`,
+        },
+      },
     ],
   },
   {
@@ -807,10 +849,10 @@ export const MANUAL: Chapter[] = [
         roles: { lucelence: 'y', group: 'y', office: 'o' },
         body: {
           en: `<p><b>Billing</b> shows your plan, the messages included each month, how many you sent so far, and an estimate of this month's invoice. Below are your invoices; open one and press <b>Print or save as PDF</b>.</p>
-<p>Your invoice holds the monthly fee, messages above the included amount, extra offices or numbers, add-ons and, if Lucelence pays Meta for you, Meta's charges. Under <b>Invoice details</b> you set who the invoice goes to and the address on it.</p>
+<p>Your invoice holds the monthly fee, messages above the included amount, extra offices or numbers, add-ons (such as the AI agent, with the AI replies you used) and, if Lucelence pays Meta for you, Meta's charges. Under <b>Invoice details</b> you set who the invoice goes to and the address on it.</p>
 <p>An office admin sees billing only when the office has its own invoice; otherwise the group admin sees the bill. To change plan, contact your Lucelence account manager.</p>`,
           nl: `<p><b>Facturatie</b> toont uw abonnement, de berichten die elke maand zijn inbegrepen, hoeveel u er tot nu toe verstuurde, en een schatting van de factuur van deze maand. Daaronder staan uw facturen; open er een en druk op <b>Afdrukken of opslaan als pdf</b>.</p>
-<p>Uw factuur bevat het maandbedrag, berichten boven het inbegrepen aantal, extra vestigingen of nummers, add-ons en, als Lucelence Meta voor u betaalt, de kosten van Meta. Onder <b>Factuurgegevens</b> stelt u in naar wie de factuur gaat en welk adres erop staat.</p>
+<p>Uw factuur bevat het maandbedrag, berichten boven het inbegrepen aantal, extra vestigingen of nummers, add-ons (zoals de AI-assistent, met de AI-antwoorden die u gebruikte) en, als Lucelence Meta voor u betaalt, de kosten van Meta. Onder <b>Factuurgegevens</b> stelt u in naar wie de factuur gaat en welk adres erop staat.</p>
 <p>Een vestigingsbeheerder ziet facturatie alleen als de vestiging een eigen factuur heeft; anders ziet de groepsbeheerder de rekening. Voor een ander abonnement neemt u contact op met uw accountmanager bij Lucelence.</p>`,
         },
       },
@@ -841,6 +883,7 @@ export const MANUAL: Chapter[] = [
 <dt>Why was someone skipped in a broadcast?</dt><dd>They sent STOP, gave no consent for a marketing template, appear twice, or the number is not valid.</dd>
 <dt>Can I delete a template?</dt><dd>No. Templates are only switched off, so you can always see what was sent.</dd>
 <dt>Can we keep using WhatsApp on the phone?</dt><dd>Yes, if the number is marked as also used in the WhatsApp Business app on <b>Offices</b>. Messages from the phone appear in the inbox.</dd>
+<dt>Why did the chatbot hand a customer over instead of the AI answering?</dt><dd>The AI add-on is off, your monthly AI limit is reached, or your own Claude key no longer works. Your company admin sees which on <b>Chatbots</b> and <b>Billing</b>.</dd>
 <dt>I do not see a page a colleague has.</dt><dd>Your user type or permissions differ. Ask your company admin.</dd>
 </dl>`,
           nl: `<dl>
@@ -849,6 +892,7 @@ export const MANUAL: Chapter[] = [
 <dt>Waarom is iemand overgeslagen bij een bulkbericht?</dt><dd>Die stuurde STOP, gaf geen toestemming voor een marketingsjabloon, staat er dubbel in, of het nummer is ongeldig.</dd>
 <dt>Kan ik een sjabloon verwijderen?</dt><dd>Nee. Sjablonen worden alleen uitgezet, zodat u altijd kunt zien wat er verstuurd is.</dd>
 <dt>Kunnen we WhatsApp op de telefoon blijven gebruiken?</dt><dd>Ja, als het nummer op <b>Vestigingen</b> gemarkeerd is als ook gebruikt in de WhatsApp Business-app. Berichten vanaf de telefoon verschijnen in de inbox.</dd>
+<dt>Waarom gaf de chatbot een klant door in plaats van dat de AI antwoordde?</dt><dd>De AI add-on staat uit, uw AI-limiet voor de maand is bereikt, of uw eigen Claude-sleutel werkt niet meer. Uw bedrijfsbeheerder ziet welke op <b>Chatbots</b> en <b>Facturatie</b>.</dd>
 <dt>Ik zie een pagina niet die een collega wel heeft.</dt><dd>Uw soort gebruiker of rechten verschillen. Vraag het uw bedrijfsbeheerder.</dd>
 </dl>`,
         },
@@ -889,6 +933,7 @@ export const MATRIX: { group?: Text; feature?: Text; marks?: [string, string, st
   { feature: { en: 'Create and switch off templates', nl: 'Sjablonen maken en uitzetten' }, marks: ['y', 'y', 'o', 'n', 'n'] },
   { feature: { en: 'Delete templates', nl: 'Sjablonen verwijderen' }, marks: ['n', 'n', 'n', 'n', 'n'] },
   { feature: { en: 'API keys and webhooks', nl: 'API-sleutels en webhooks' }, marks: ['y', 'y', 'n', 'n', 'y'] },
+  { feature: { en: 'Own Claude key for the AI agent', nl: 'Eigen Claude-sleutel voor de AI-assistent' }, marks: ['y', 'y', 'n', 'n', 'y'] },
   { feature: { en: 'Billing: plan, usage, invoices', nl: 'Facturatie: abonnement, verbruik, facturen' }, marks: ['y', 'y', 'o', 'n', 'n'] },
   { feature: { en: 'Request a prepaid bundle', nl: 'Prepaid bundel aanvragen' }, marks: ['n', 'y', 'n', 'n', 'n'] },
   { feature: { en: 'Own account: password and language', nl: 'Eigen account: wachtwoord en taal' }, marks: ['y', 'y', 'y', 'y', 'y'] },
